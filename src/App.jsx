@@ -5,6 +5,8 @@ import WelcomeModal from './components/WelcomeModal';
 import EnrollModal from './components/EnrollModal';
 import NotesPage from './pages/NotesPage';
 import AdminPage from './pages/AdminPage';
+import PracticePage from './pages/PracticePage';
+import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import {
   BookOpen,
   Code,
@@ -31,6 +33,11 @@ import {
 } from 'lucide-react';
 
 const getPageFromHash = () => {
+  if (window.location.hash.startsWith('#/practice-results')) return 'practice-results';
+  if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().includes('practice')) {
+    return 'practice';
+  }
+  if (window.location.hash.startsWith('#/practice')) return 'practice';
   if (window.location.hash.startsWith('#/notes')) return 'notes';
   if (window.location.hash.startsWith('#/admin')) return 'admin';
   return 'home';
@@ -312,7 +319,8 @@ const App = () => {
       setCurrentPage(getPageFromHash());
       if (
         window.location.hash.startsWith('#/notes') ||
-        window.location.hash.startsWith('#/admin')
+        window.location.hash.startsWith('#/admin') ||
+        window.location.hash.startsWith('#/practice')
       ) {
         window.scrollTo(0, 0);
       }
@@ -402,10 +410,22 @@ const App = () => {
   };
 
   const handleBackHome = () => {
+    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().includes('practice')) {
+      window.location.href = '/';
+      return;
+    }
     window.location.hash = '';
     setCurrentPage('home');
     window.scrollTo(0, 0);
   };
+
+  if (currentPage === 'practice-results') {
+    return <PracticeAnalyticsPage onBackHome={handleBackHome} />;
+  }
+
+  if (currentPage === 'practice') {
+    return <PracticePage onBackHome={handleBackHome} />;
+  }
 
   if (currentPage === 'notes') {
     return <NotesPage onBackHome={handleBackHome} />;
@@ -532,10 +552,7 @@ const App = () => {
             </a>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center space-x-6 lg:space-x-7">
-              <a href="#method" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
-                Methodology
-              </a>
+            <div className="hidden md:flex items-center space-x-5 lg:space-x-6">
               <a href="#programs" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
                 Courses
               </a>
@@ -547,6 +564,14 @@ const App = () => {
                 <BookOpen className="h-4 w-4 text-blue-600" />
                 <span>Study Material</span>
                 <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse"></span>
+              </a>
+              <a
+                href="#/practice"
+                onClick={closeMenu}
+                className="inline-flex items-center gap-1.5 text-blue-800 hover:text-blue-600 font-semibold transition-colors"
+              >
+                <Target className="h-4 w-4 text-blue-600" />
+                <span>ICSE MCQs</span>
               </a>
               <a href="#results" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
                 Results
@@ -610,6 +635,19 @@ const App = () => {
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-blue-700 text-white">
                   Free
+                </span>
+              </a>
+              <a
+                href="#/practice"
+                onClick={closeMenu}
+                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-blue-900 bg-gray-50 border border-gray-200 hover:bg-blue-50 rounded-xl transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Target className="h-4 w-4 text-blue-700" />
+                  ICSE Java MCQ Practice
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                  240 Qs
                 </span>
               </a>
               <a href="#method" onClick={closeMenu} className="block px-3.5 py-2.5 text-base font-medium text-gray-700 hover:text-blue-700 hover:bg-gray-50 rounded-lg">
@@ -1052,18 +1090,25 @@ const App = () => {
                 Explore the Pi &amp; Pixels Study Hub
               </h2>
               <p className="text-blue-100 text-sm sm:text-lg leading-relaxed max-w-2xl">
-                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, LaTeX mathematical proofs, Java/Python programs, and solved board mock papers.
+                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, LaTeX mathematical proofs, Java/Python programs, and 240 interactive ICSE Java practice MCQs.
               </p>
             </div>
 
-            <div className="min-w-0 lg:col-span-5 flex lg:justify-end">
+            <div className="min-w-0 lg:col-span-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3 lg:justify-end">
               <a
                 href="#/notes"
-                className="w-full sm:w-auto px-7 py-3.5 sm:py-4 bg-white text-blue-900 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-base shadow-lg transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-white text-blue-900 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-base shadow-lg transition-all flex items-center justify-center gap-2"
               >
                 <BookOpen className="h-5 w-5 text-blue-700" />
                 Open Study Hub
                 <ChevronRight className="h-5 w-5" />
+              </a>
+              <a
+                href="#/practice"
+                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-blue-800/80 hover:bg-blue-700 text-white border border-blue-400/50 rounded-xl font-extrabold text-base shadow-md transition-all flex items-center justify-center gap-2"
+              >
+                <Target className="h-5 w-5 text-sky-300" />
+                ICSE Java MCQs
               </a>
             </div>
           </div>
@@ -1493,6 +1538,7 @@ const App = () => {
                 <li><a href="#method" className="hover:text-white transition-colors">Methodology</a></li>
                 <li><a href="#programs" className="hover:text-white transition-colors">Courses</a></li>
                 <li><a href="#/notes" className="text-blue-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
+                <li><a href="#/practice" className="text-blue-300 hover:text-white font-semibold transition-colors">ICSE MCQs</a></li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>
                 <li>
                   <a
@@ -1562,12 +1608,20 @@ const App = () => {
             <p>
               &copy; {new Date().getFullYear()} Pi &amp; Pixels - Academy of Computer Science. Founded by Subhasis Das. All rights reserved.
             </p>
-            <a
-              href="#/admin"
-              className="text-gray-500 hover:text-blue-400 transition-colors"
-            >
-              Admin Portal
-            </a>
+            <div className="flex items-center gap-4">
+              <a
+                href="#/practice-results"
+                className="text-gray-500 hover:text-blue-400 transition-colors"
+              >
+                Practice Data
+              </a>
+              <a
+                href="#/admin"
+                className="text-gray-500 hover:text-blue-400 transition-colors"
+              >
+                Admin Portal
+              </a>
+            </div>
           </div>
         </div>
       </footer>
