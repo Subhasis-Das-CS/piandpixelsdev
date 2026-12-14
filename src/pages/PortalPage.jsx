@@ -1,0 +1,571 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import PiLoader from '../components/portal/PiLoader';
+import PiLogoMark from "../components/PiLogoMark";
+import {
+  ADMIN_EMAIL,
+  PORTAL_CLASSES,
+  getAvatarById,
+  getTopicsForClass,
+  computeStudentMetrics,
+} from '../data/portalConfig';
+import { PortalLoginGate, PortalOnboardingForm } from '../components/portal/PortalAuthOnboarding';
+import PortalPracticeArena from '../components/portal/PortalPracticeArena';
+import PortalDashboard from '../components/portal/PortalDashboard';
+import PortalProfileBadges from '../components/portal/PortalProfileBadges';
+import PortalCommunity from '../components/portal/PortalCommunity';
+import PortalSupportDesk from '../components/portal/PortalSupportDesk';
+import PortalDigitalTests from '../components/portal/PortalDigitalTests';
+import PortalContentHub from '../components/portal/PortalContentHub';
+import PortalAdminCenter from '../components/portal/PortalAdminCenter';
+import NotesPage from './NotesPage';
+import {
+  Code,
+  LayoutDashboard,
+  CheckSquare,
+  FileSpreadsheet,
+  Video,
+  BookOpen,
+  Users,
+  UserCircle,
+  MessageSquareWarning,
+  Shield,
+  LogOut,
+  Menu,
+  X,
+  Flame,
+  Trophy,
+  ArrowLeft,
+} from 'lucide-react';
+
+const PortalPage = ({ onBackHome }) => {
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  const [answers, setAnswers] = useState({});
+  const [bookmarks, setBookmarks] = useState({});
+  const [activityLog, setActivityLog] = useState([]);
+
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [practiceStartMode, setPracticeStartMode] = useState('topics');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [reportedQuestion, setReportedQuestion] = useState(null);
+
+  const syncTimerRef = useRef(null);
+
+  useEffect(() => {
+    document.title = 'Student Portal — Pi & Pixels';
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setAuthUser(u);
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  // Load private profile + cloud progress on sign-in
+  useEffect(() => {
+    if (!authUser || !db) {
+      setProfile(null);
+      return;
+    }
+
+    let cancelled = false;
+    const loadUserData = async () => {
+      setProfileLoading(true);
+      try {
+        const userSnap = await getDoc(doc(db, 'users', authUser.uid));
+        if (cancelled) return;
+
+        if (userSnap.exists()) {
+          const data = userSnap.data();
+
+          // Update daily streak if new day
+          const today = new Date().toISOString().slice(0, 10);
+          const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+          let nextStreak = data.streak || 1;
+          if (data.lastActiveDate !== today) {
+            nextStreak = data.lastActiveDate === yesterday ? nextStreak + 1 : 1;
+            await setDoc(
+              doc(db, 'users', authUser.uid),
+              { streak: nextStreak, lastActiveDate: today, updatedAt: new Date().toISOString() },
+              { merge: true }
+            );
+          }
+
+          setProfile({ ...data, streak: nextStreak, lastActiveDate: today });
+
+          // Load saved practice progress
+          const progSnap = await getDoc(doc(db, 'practice_progress', authUser.uid));
+          if (!cancelled && progSnap.exists()) {
+            const p = progSnap.data();
+            setAnswers(p.answers || {});
+            setBookmarks(p.bookmarks || {});
+            setActivityLog(p.activityLog || []);
+          }
+        } else {
+          setProfile(null); // triggers first-time onboarding
+        }
+      } catch (err) {
+        console.error('Error loading portal user:', err);
+      } finally {
+        if (!cancelled) setProfileLoading(false);
+      }
+    };
+
+    loadUserData();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+
+  const classTopics = useMemo(
+    () => (profile ? getTopicsForClass(profile.classId) : []),
+    [profile]
+  );
+
+  const metrics = useMemo(
+    () => computeStudentMetrics(classTopics, answers, profile?.streak || 1),
+    [classTopics, answers, profile?.streak]
+  );
+
+  // Debounced cloud sync to practice_progress/{uid} & public_profiles/{uid}
+  const scheduleCloudSync = (nextAnswers, nextBookmarks, nextLogs, overrideProfile = null) => {
+    const prof = overrideProfile || profile;
+    if (!authUser || !prof || !db) return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+
+    syncTimerRef.current = setTimeout(async () => {
+      const topicsForSync = getTopicsForClass(prof.classId);
+      const m = computeStudentMetrics(topicsForSync, nextAnswers, prof.streak || 1);
+      const nowIso = new Date().toISOString();
+      try {
+        await Promise.all([
+          setDoc(
+            doc(db, 'practice_progress', authUser.uid),
+            {
+              uid: authUser.uid,
+              classId: prof.classId,
+              answers: nextAnswers,
+              bookmarks: nextBookmarks,
+              activityLog: nextLogs.slice(0, 50),
+              totalAnswered: m.totalAnswered,
+              totalCorrect: m.totalCorrect,
+              totalWrong: m.totalWrong,
+              overallPercent: m.overallPercent,
+              firstTryPercent: m.firstTryPercent,
+              xp: m.xp,
+              level: m.levelInfo.level,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          ),
+          setDoc(
+            doc(db, 'public_profiles', authUser.uid),
+            {
+              uid: authUser.uid,
+              displayName: prof.name,
+              classId: prof.classId,
+              board: prof.board,
+              avatarId: prof.avatarId,
+              xp: m.xp,
+              level: m.levelInfo.level,
+              levelTitle: m.levelInfo.title,
+              totalSolved: m.totalAnswered,
+              accuracy: m.overallPercent,
+              firstTryAccuracy: m.firstTryPercent,
+              streak: prof.streak || 1,
+              badges: m.unlockedBadges,
+              strongTopics: m.strongZones.map((z) => z.title),
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          ),
+        ]);
+      } catch (err) {
+        console.error('Portal cloud sync error:', err);
+      }
+    }, 900);
+  };
+
+  const handleUpdateProfile = async (updates) => {
+    if (!authUser || !profile || !db) return;
+    const nowIso = new Date().toISOString();
+    const updatedProfile = { ...profile, ...updates, updatedAt: nowIso };
+    const updatedTopics = getTopicsForClass(updatedProfile.classId);
+    const updatedMetrics = computeStudentMetrics(
+      updatedTopics,
+      answers,
+      updatedProfile.streak || 1
+    );
+
+    await Promise.all([
+      setDoc(
+        doc(db, 'users', authUser.uid),
+        {
+          name: updatedProfile.name,
+          phone: updatedProfile.phone,
+          classId: updatedProfile.classId,
+          board: updatedProfile.board,
+          avatarId: updatedProfile.avatarId,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      ),
+      setDoc(
+        doc(db, 'public_profiles', authUser.uid),
+        {
+          uid: authUser.uid,
+          displayName: updatedProfile.name,
+          classId: updatedProfile.classId,
+          board: updatedProfile.board,
+          avatarId: updatedProfile.avatarId,
+          xp: updatedMetrics.xp,
+          level: updatedMetrics.levelInfo.level,
+          levelTitle: updatedMetrics.levelInfo.title,
+          totalSolved: updatedMetrics.totalAnswered,
+          accuracy: updatedMetrics.overallPercent,
+          firstTryAccuracy: updatedMetrics.firstTryPercent,
+          streak: updatedProfile.streak || 1,
+          badges: updatedMetrics.unlockedBadges,
+          strongTopics: updatedMetrics.strongZones.map((z) => z.title),
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      ),
+    ]);
+
+    setProfile(updatedProfile);
+  };
+
+  const handleSelectAnswer = (question, optionIdx, topicTitle) => {
+    const qId = question.id;
+    const isCorrect = optionIdx === question.correctIndex;
+    const existing = answers[qId];
+    const attempts = (existing?.attempts || 0) + 1;
+    const firstCorrect = existing && existing.attempts > 0 ? existing.firstCorrect : isCorrect;
+
+    const nextAnswers = {
+      ...answers,
+      [qId]: { selected: optionIdx, isCorrect, firstCorrect, attempts },
+    };
+
+    const newLog = {
+      type: isCorrect ? 'correct' : 'wrong',
+      text: `${isCorrect ? 'Solved' : 'Attempted'} ${qId} in ${topicTitle}`,
+      at: new Date().toISOString(),
+    };
+    const nextLogs = [newLog, ...activityLog].slice(0, 50);
+
+    setAnswers(nextAnswers);
+    setActivityLog(nextLogs);
+    scheduleCloudSync(nextAnswers, bookmarks, nextLogs);
+  };
+
+  const handleRetryQuestion = (qId) => {
+    const existing = answers[qId];
+    if (!existing) return;
+    const nextAnswers = {
+      ...answers,
+      [qId]: { ...existing, selected: null, isCorrect: null },
+    };
+    setAnswers(nextAnswers);
+    scheduleCloudSync(nextAnswers, bookmarks, activityLog);
+  };
+
+  const handleToggleBookmark = (qId) => {
+    const nextBookmarks = { ...bookmarks, [qId]: !bookmarks[qId] };
+    setBookmarks(nextBookmarks);
+    scheduleCloudSync(answers, nextBookmarks, activityLog);
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setProfile(null);
+    setAnswers({});
+    setBookmarks({});
+    setActivityLog([]);
+  };
+
+ if (!authReady || profileLoading) {
+    return (
+      <PiLoader
+        message={
+          !authReady
+            ? 'Verifying Google Session...'
+            : 'Loading Your Dashboard & Syllabus...'
+        }
+      />
+    );
+  }
+
+  if (!authUser) {
+    return <PortalLoginGate onBackHome={onBackHome} />;
+  }
+
+  if (!profile) {
+    return (
+      <PortalOnboardingForm
+        user={authUser}
+        onComplete={(newProf) => setProfile(newProf)}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  // Embedded Study Hub view (full screen with instant Return to Portal)
+  if (activeTab === 'notes') {
+    return <NotesPage onBackHome={() => setActiveTab('dashboard')} />;
+  }
+
+  const isAdmin = authUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  const avatar = getAvatarById(profile.avatarId);
+  const classLabel = PORTAL_CLASSES.find((c) => c.id === profile.classId)?.label || profile.classId;
+
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'practice', label: 'Practice MCQs', icon: CheckSquare },
+    { id: 'tests', label: 'Digital Tests', icon: FileSpreadsheet },
+    { id: 'content', label: 'Content & Videos', icon: Video },
+    { id: 'notes', label: 'Study Hub (Notes)', icon: BookOpen },
+    { id: 'community', label: 'Community & Ranks', icon: Users },
+    { id: 'profile', label: 'Profile & Badges', icon: UserCircle },
+    { id: 'support', label: 'Help & Requests', icon: MessageSquareWarning },
+    ...(isAdmin ? [{ id: 'admin', label: 'Admin Center', icon: Shield }] : []),
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans flex">
+      {/* Mobile Sidebar Overlay */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+        />
+      )}
+
+      {/* Left Portal Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 text-white flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen print:hidden ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="bg-blue-600 p-1.5 rounded-lg">
+            <div className="bg-blue-600 p-1.5 rounded-lg shadow-sm">
+  <PiLogoMark className="h-6 w-6" />
+</div>
+            </div>
+            <div>
+              <p className="font-extrabold text-sm leading-none">Pi &amp; Pixels</p>
+              <p className="text-[10px] text-sky-300 font-semibold uppercase tracking-wider mt-0.5">
+                Student Portal
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Mini Student Card */}
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('profile');
+            setSidebarOpen(false);
+          }}
+          className="p-4 border-b border-slate-800 flex items-center gap-3 text-left hover:bg-slate-900 transition-colors"
+        >
+          <div
+            className={`h-10 w-10 rounded-xl bg-gradient-to-br ${avatar.bg} flex items-center justify-center text-xl shrink-0`}
+          >
+            {avatar.emoji}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate">{profile.name}</p>
+            <p className="text-[11px] text-slate-400 truncate">
+              {classLabel} • {profile.board}
+            </p>
+          </div>
+        </button>
+
+        {/* Nav Links */}
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id === 'practice') setPracticeStartMode('topics');
+                  setActiveTab(item.id);
+                  setSidebarOpen(false);
+                }}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-slate-800 space-y-1.5">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Main Website
+          </button>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-950/60"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Right Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-lg bg-gray-100 text-gray-700"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div>
+              <h1 className="text-base sm:text-lg font-extrabold text-blue-900 leading-tight">
+                {navItems.find((n) => n.id === activeTab)?.label || 'Student Portal'}
+              </h1>
+              <p className="text-[11px] text-gray-500 font-medium">
+                {classLabel} ({profile.board}) • Free Access
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">
+              <Flame className="h-3.5 w-3.5 text-amber-500" /> {profile.streak || 1}d
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-xs font-extrabold transition-colors"
+            >
+              <Trophy className="h-3.5 w-3.5 text-blue-600" /> Lv.{metrics.levelInfo.level} ({metrics.xp} XP)
+            </button>
+          </div>
+        </header>
+
+        {/* Active View Body */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          {activeTab === 'dashboard' && (
+            <PortalDashboard
+              profile={profile}
+              classLabel={classLabel}
+              metrics={metrics}
+              activityLog={activityLog}
+              onOpenPractice={() => {
+                setPracticeStartMode('topics');
+                setActiveTab('practice');
+              }}
+              onOpenMistakes={() => {
+                setPracticeStartMode('mistakes');
+                setActiveTab('practice');
+              }}
+              onOpenNotes={() => setActiveTab('notes')}
+              onOpenProfile={() => setActiveTab('profile')}
+            />
+          )}
+
+          {activeTab === 'practice' && (
+            <PortalPracticeArena
+              key={practiceStartMode}
+              classLabel={classLabel}
+              topics={classTopics}
+              answers={answers}
+              bookmarks={bookmarks}
+              metrics={metrics}
+              initialMode={practiceStartMode}
+              onSelectAnswer={handleSelectAnswer}
+              onRetryQuestion={handleRetryQuestion}
+              onToggleBookmark={handleToggleBookmark}
+              onOpenNotes={() => setActiveTab('notes')}
+              onReportQuestion={(qMeta) => {
+                setReportedQuestion(qMeta);
+                setActiveTab('support');
+              }}
+            />
+          )}
+
+          {activeTab === 'tests' && (
+            <PortalDigitalTests
+              user={authUser}
+              profile={profile}
+              classLabel={classLabel}
+            />
+          )}
+
+          {activeTab === 'content' && (
+            <PortalContentHub
+              classId={profile.classId}
+              classLabel={classLabel}
+            />
+          )}
+
+          {activeTab === 'community' && (
+            <PortalCommunity
+              currentUid={authUser.uid}
+              currentClassId={profile.classId}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <PortalProfileBadges
+              profile={profile}
+              metrics={metrics}
+              onUpdateProfile={handleUpdateProfile}
+            />
+          )}
+
+          {activeTab === 'support' && (
+            <PortalSupportDesk
+              user={authUser}
+              profile={profile}
+              classLabel={classLabel}
+              prefillQuestion={reportedQuestion}
+              onClearPrefill={() => setReportedQuestion(null)}
+            />
+          )}
+
+          {activeTab === 'admin' && isAdmin && <PortalAdminCenter />}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default PortalPage;

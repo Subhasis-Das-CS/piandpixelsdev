@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import PiLogoMark from "../components/PiLogoMark";
 import {
   Code,
   BookOpen,
@@ -252,7 +253,9 @@ const NotesPage = ({ onBackHome }) => {
             className="flex items-center space-x-2 text-left focus:outline-none"
           >
             <div className="bg-blue-700 p-1.5 rounded-lg">
-              <Code className="text-white h-5 w-5" />
+             <div className="bg-blue-700 p-1.5 rounded-lg shadow-sm">
+  <PiLogoMark className="h-6 w-6" />
+</div>
             </div>
             <div className="flex flex-col">
               <span className="text-lg font-bold text-blue-900 leading-none">

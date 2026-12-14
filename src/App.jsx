@@ -1,15 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import WelcomeModal from './components/WelcomeModal';
 import EnrollModal from './components/EnrollModal';
 import NotesPage from './pages/NotesPage';
 import AdminPage from './pages/AdminPage';
-import PracticePage from './pages/PracticePage';
+import PortalPage from './pages/PortalPage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
+import PiLogoMark from './components/PiLogoMark';
 import {
   BookOpen,
-  Code,
   Phone,
   MapPin,
   Globe,
@@ -30,16 +30,26 @@ import {
   ArrowUpRight,
   Zap,
   GraduationCap,
+  LayoutDashboard,
+  Sparkles,
 } from 'lucide-react';
 
 const getPageFromHash = () => {
-  if (window.location.hash.startsWith('#/practice-results')) return 'practice-results';
-  if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().includes('practice')) {
-    return 'practice';
+  if (typeof window === 'undefined') return 'home';
+  const hash = window.location.hash || '';
+  const path = window.location.pathname.toLowerCase();
+
+  if (hash.startsWith('#/practice-results')) return 'practice-results';
+  if (
+    hash.startsWith('#/portal') ||
+    path.startsWith('/portal') ||
+    hash.startsWith('#/practice') ||
+    path.includes('practice')
+  ) {
+    return 'portal';
   }
-  if (window.location.hash.startsWith('#/practice')) return 'practice';
-  if (window.location.hash.startsWith('#/notes')) return 'notes';
-  if (window.location.hash.startsWith('#/admin')) return 'admin';
+  if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
+  if (hash.startsWith('#/admin')) return 'admin';
   return 'home';
 };
 
@@ -72,211 +82,443 @@ const FacebookIcon = ({ className = 'h-5 w-5' }) => (
   </svg>
 );
 
-/* Crisp Responsive Mathematical & CS Background Texture for Dark Hero */
-const HeroMathTexture = () => (
-  <svg
-    className="absolute inset-0 w-full h-full pointer-events-none select-none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-  >
-    <defs>
-      <pattern id="hero-math-grid" width="128" height="128" patternUnits="userSpaceOnUse">
-        <path
-          d="M 32 0 L 32 128 M 64 0 L 64 128 M 96 0 L 96 128 M 0 32 L 128 32 M 0 64 L 128 64 M 0 96 L 128 96"
-          fill="none"
-          stroke="#3b82f6"
-          strokeWidth="0.6"
-          strokeOpacity="0.15"
-        />
-        <path
-          d="M 128 0 L 0 0 0 128"
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth="1"
-          strokeOpacity="0.24"
-        />
-        <rect x="-1.5" y="-1.5" width="3" height="3" fill="#38bdf8" fillOpacity="0.55" />
-      </pattern>
+/* ============================================================================
+   1. DYNAMIC ASYMMETRIC CANVAS BACKDROP FOR DARK HERO
+   (Auto-pauses when scrolled offscreen for zero wasted CPU)
+   ============================================================================ */
+const HERO_GLYPHS = [
+  'π',
+  'Σ',
+  '∫',
+  'O(n log n)',
+  'A ⊕ B',
+  'T(n) = 2T(n/2) + n',
+  '2ⁿ − 1',
+  'λ',
+  '∀x ∈ ℕ',
+  '0101',
+  'F = A′B + CD′',
+  '∞',
+];
 
-      <linearGradient id="hero-curve-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.06" />
-        <stop offset="30%" stopColor="#38bdf8" stopOpacity="0.40" />
-        <stop offset="70%" stopColor="#60a5fa" stopOpacity="0.38" />
-        <stop offset="100%" stopColor="#818cf8" stopOpacity="0.08" />
-      </linearGradient>
+const HeroMathCanvas = () => {
+  const canvasRef = useRef(null);
 
-      <linearGradient id="hero-glow-stroke" x1="0%" y1="100%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#2563eb" stopOpacity="0.16" />
-        <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.45" />
-        <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.22" />
-      </linearGradient>
-    </defs>
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-    {/* Blueprint Grid Base */}
-    <rect width="100%" height="100%" fill="url(#hero-math-grid)" />
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    {/* Sweeping Sine Wave & Exponential Curve */}
-    <path
-      d="M -40 430 Q 160 280, 360 390 T 760 360 T 1180 390 T 1560 300"
-      fill="none"
-      stroke="url(#hero-curve-grad)"
-      strokeWidth="2.2"
+    let animId = null;
+    let isVisible = true;
+    let width = 0;
+    let height = 0;
+
+    const resize = () => {
+      const parent = canvas.parentElement;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = parent ? parent.clientWidth : window.innerWidth;
+      height = parent ? parent.clientHeight : 760;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    const isMobile = width < 640;
+
+    const mouse = { x: -9999, y: -9999 };
+
+    // Asymmetric depth-layered drifting glyphs
+    const glyphCount = isMobile ? 10 : 20;
+    const glyphs = Array.from({ length: glyphCount }, (_, idx) => {
+      const depth = 0.5 + Math.random() * 0.9; // parallax layer
+      return {
+        text: HERO_GLYPHS[idx % HERO_GLYPHS.length],
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.35) * 0.28 * depth,
+        vy: -(0.12 + Math.random() * 0.25) * depth,
+        size: (isMobile ? 11 : 12.5) + Math.random() * (idx % 4 === 0 ? 22 : 6),
+        alpha: 0.08 + Math.random() * 0.16,
+        phase: Math.random() * Math.PI * 2,
+        tilt: (Math.random() - 0.5) * 0.16,
+      };
+    });
+
+    // Organic graph/pixel nodes
+    const nodeCount = isMobile ? 20 : 40;
+    const nodes = Array.from({ length: nodeCount }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4,
+      size: 1.8 + Math.random() * 2.2,
+    }));
+
+    const handleMouseMove = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - rect.left;
+      mouse.y = e.clientY - rect.top;
+    };
+
+    const handleMouseLeave = () => {
+      mouse.x = -9999;
+      mouse.y = -9999;
+    };
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseleave', handleMouseLeave);
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+      },
+      { threshold: 0.02 }
+    );
+    observer.observe(canvas);
+
+    let t = 0;
+
+    const drawFrame = () => {
+      if (!isVisible) {
+        animId = requestAnimationFrame(drawFrame);
+        return;
+      }
+
+      if (!prefersReduced) t += 0.011;
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. Asymmetric soft radial nebula glows (off-center)
+      const glow1 = ctx.createRadialGradient(
+        width * 0.18 + Math.sin(t * 0.4) * 30,
+        height * 0.25 + Math.cos(t * 0.35) * 20,
+        20,
+        width * 0.18,
+        height * 0.25,
+        width * 0.42
+      );
+      glow1.addColorStop(0, 'rgba(56, 189, 248, 0.12)');
+      glow1.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = glow1;
+      ctx.fillRect(0, 0, width, height);
+
+      const glow2 = ctx.createRadialGradient(
+        width * 0.84 + Math.cos(t * 0.3) * 25,
+        height * 0.72 + Math.sin(t * 0.4) * 25,
+        20,
+        width * 0.84,
+        height * 0.72,
+        width * 0.38
+      );
+      glow2.addColorStop(0, 'rgba(99, 102, 241, 0.12)');
+      glow2.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = glow2;
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Asymmetric Harmonic Curves (slanted + phase-drifting)
+      const drawHarmonic = (baseYRatio, slope, amp1, amp2, freq, speed, color, dash = []) => {
+        ctx.save();
+        ctx.setLineDash(dash);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let x = -20; x <= width + 20; x += 10) {
+          const normX = x / Math.max(width, 1);
+          const y =
+            height * baseYRatio +
+            (normX - 0.5) * slope +
+            Math.sin(x * freq + t * speed) * amp1 +
+            Math.cos(x * freq * 0.42 - t * speed * 0.7) * amp2;
+          if (x === -20) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      drawHarmonic(0.32, -90, 32, 16, 0.0042, 1.15, 'rgba(56, 189, 248, 0.22)');
+      drawHarmonic(0.76, 110, 26, 14, 0.0054, -0.95, 'rgba(129, 140, 248, 0.18)', [7, 7]);
+      drawHarmonic(0.55, -40, 18, 10, 0.003, 0.65, 'rgba(96, 165, 250, 0.12)', [2, 8]);
+
+      // 3. Off-center rotating orbital geometry (asymmetric sizes & positions)
+      const drawOrbit = (cx, cy, r, angle, strokeColor, pixelColor) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 1.65);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = pixelColor;
+        ctx.fillRect(r - 3, -3, 6, 6);
+        ctx.restore();
+      };
+
+      drawOrbit(width * 0.91, height * 0.16, isMobile ? 54 : 108, t * 0.28, 'rgba(56, 189, 248, 0.24)', '#38bdf8');
+      drawOrbit(width * 0.91, height * 0.16, isMobile ? 32 : 66, -t * 0.42, 'rgba(129, 140, 248, 0.20)', '#a5b4fc');
+      drawOrbit(width * 0.07, height * 0.84, isMobile ? 42 : 84, -t * 0.34, 'rgba(96, 165, 250, 0.20)', '#7dd3fc');
+
+      // 4. Connected Pixel-Graph Network
+      const linkDist = isMobile ? 100 : 148;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!prefersReduced) {
+          n.x += n.vx;
+          n.y += n.vy;
+          if (n.x < 0 || n.x > width) n.vx *= -1;
+          if (n.y < 0 || n.y > height) n.vy *= -1;
+        }
+
+        for (let j = i + 1; j < nodes.length; j++) {
+          const m = nodes[j];
+          const d = Math.hypot(n.x - m.x, n.y - m.y);
+          if (d < linkDist) {
+            ctx.strokeStyle = `rgba(96, 165, 250, ${(1 - d / linkDist) * 0.2})`;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(n.x, n.y);
+            ctx.lineTo(m.x, m.y);
+            ctx.stroke();
+          }
+        }
+
+        const md = Math.hypot(n.x - mouse.x, n.y - mouse.y);
+        if (md < 180) {
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - md / 180) * 0.38})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(n.x, n.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.5)';
+        ctx.fillRect(n.x - n.size * 0.5, n.y - n.size * 0.5, n.size, n.size);
+      }
+
+      // 5. Drifting Asymmetric Math & CS Glyphs
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const g of glyphs) {
+        if (!prefersReduced) {
+          g.x += g.vx + Math.sin(t + g.phase) * 0.14;
+          g.y += g.vy;
+          if (g.y < -40) {
+            g.y = height + 40;
+            g.x = Math.random() * width;
+          }
+          if (g.x < -80) g.x = width + 80;
+          if (g.x > width + 80) g.x = -80;
+        }
+
+        const pulse = g.alpha + Math.sin(t * 1.6 + g.phase) * 0.04;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(g.tilt);
+        ctx.font = `700 ${g.size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillStyle = `rgba(147, 197, 253, ${Math.max(0.04, pulse)})`;
+        ctx.fillText(g.text, 0, 0);
+        ctx.restore();
+      }
+
+      if (!prefersReduced) {
+        animId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame();
+
+    return () => {
+      if (animId) cancelAnimationFrame(animId);
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseleave', handleMouseLeave);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="absolute inset-0 w-full h-full pointer-events-none select-none z-0"
     />
-    <path
-      d="M -20 520 C 260 510, 560 460, 860 310 S 1220 120, 1500 30"
-      fill="none"
-      stroke="url(#hero-glow-stroke)"
-      strokeWidth="1.8"
-      strokeDasharray="6 6"
-    />
+  );
+};
 
-    {/* Corner Geometric Orbits */}
-    <g fill="none">
-      <circle cx="92%" cy="14%" r="96" stroke="#38bdf8" strokeWidth="1.1" strokeOpacity="0.26" strokeDasharray="6 6" />
-      <circle cx="92%" cy="14%" r="54" stroke="#60a5fa" strokeWidth="0.9" strokeOpacity="0.26" />
-      <circle cx="6%" cy="82%" r="80" stroke="#818cf8" strokeWidth="1.1" strokeOpacity="0.24" strokeDasharray="5 5" />
-    </g>
+/* ============================================================================
+   2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
+   (Non-repeating per-section compositions with staggered gentle float)
+   ============================================================================ */
+const ORGANIC_VARIANTS = {
+  method: {
+    blobA: 'top-[-12%] left-[-8%] bg-sky-200/45',
+    blobB: 'bottom-[-15%] right-[-6%] bg-indigo-200/35',
+    curve: 'M -40 240 C 260 60, 520 340, 880 140 S 1320 260, 1540 80',
+    glyphs: [
+      { text: 'π', x: '6%', y: '16%', size: 'text-5xl', dur: '11s', delay: '0s', rot: '-8deg' },
+      { text: 'O(n log n)', x: '84%', y: '14%', size: 'text-sm', dur: '13s', delay: '1.5s', rot: '4deg' },
+      { text: 'Σ i = n(n+1)/2', x: '76%', y: '86%', size: 'text-xs', dur: '15s', delay: '0.8s', rot: '-3deg' },
+      { text: '∫', x: '11%', y: '82%', size: 'text-4xl', dur: '12s', delay: '2.2s', rot: '10deg' },
+    ],
+  },
+  programs: {
+    blobA: 'top-[8%] right-[-10%] bg-blue-200/45',
+    blobB: 'bottom-[-10%] left-[-6%] bg-cyan-200/35',
+    curve: 'M -30 90 Q 340 290, 740 160 T 1520 280',
+    glyphs: [
+      { text: 'A·B + A′·C', x: '5%', y: '20%', size: 'text-xs', dur: '14s', delay: '0.5s', rot: '-6deg' },
+      { text: 'λ', x: '91%', y: '22%', size: 'text-4xl', dur: '10s', delay: '1.1s', rot: '9deg' },
+      { text: '2ⁿ − 1', x: '88%', y: '82%', size: 'text-sm', dur: '13s', delay: '2.4s', rot: '-5deg' },
+      { text: 'π', x: '8%', y: '84%', size: 'text-4xl', dur: '12s', delay: '0s', rot: '7deg' },
+    ],
+  },
+  results: {
+    blobA: 'top-[-14%] left-[18%] bg-amber-100/55',
+    blobB: 'bottom-[-12%] right-[6%] bg-blue-200/40',
+    curve: 'M -20 300 C 300 220, 640 40, 1020 220 S 1380 90, 1560 170',
+    glyphs: [
+      { text: '100%', x: '7%', y: '18%', size: 'text-lg', dur: '12s', delay: '0.4s', rot: '-10deg' },
+      { text: 'Σ', x: '90%', y: '16%', size: 'text-5xl', dur: '14s', delay: '1.7s', rot: '6deg' },
+      { text: '∀x ∈ ℕ', x: '82%', y: '88%', size: 'text-xs', dur: '11s', delay: '0.9s', rot: '-4deg' },
+      { text: '∞', x: '9%', y: '82%', size: 'text-3xl', dur: '15s', delay: '2s', rot: '8deg' },
+    ],
+  },
+  enroll: {
+    blobA: 'top-[-10%] right-[12%] bg-sky-200/50',
+    blobB: 'bottom-[-12%] left-[8%] bg-indigo-200/40',
+    curve: 'M -40 160 Q 420 340, 820 120 T 1560 220',
+    glyphs: [
+      { text: 'π', x: '8%', y: '16%', size: 'text-5xl', dur: '13s', delay: '0.2s', rot: '-7deg' },
+      { text: 'void main()', x: '80%', y: '15%', size: 'text-xs', dur: '15s', delay: '1.3s', rot: '5deg' },
+      { text: 'A ⊕ B', x: '87%', y: '84%', size: 'text-sm', dur: '11s', delay: '2.1s', rot: '-6deg' },
+      { text: '∫ dx', x: '6%', y: '80%', size: 'text-xl', dur: '12s', delay: '0.7s', rot: '9deg' },
+    ],
+  },
+};
 
-    {/* Pixel Motifs */}
-    <g fill="#38bdf8">
-      <rect x="4%" y="22%" width="7" height="7" rx="1.5" opacity="0.38" />
-      <rect x="6.5%" y="24%" width="5" height="5" rx="1" opacity="0.25" />
-      <rect x="92%" y="60%" width="8" height="8" rx="1.5" opacity="0.36" />
-      <rect x="94%" y="62.5%" width="5" height="5" rx="1" opacity="0.24" />
-    </g>
+const OrganicMathBackdrop = ({ variant = 'method' }) => {
+  const cfg = ORGANIC_VARIANTS[variant] || ORGANIC_VARIANTS.method;
 
-    {/* Compact Mobile-Safe Corner Watermarks (< sm) */}
-    <g className="sm:hidden" fontFamily="monospace" fontWeight="700">
-      <text x="4%" y="9%" fontSize="34" fill="#38bdf8" opacity="0.32">π</text>
-      <text x="84%" y="10%" fontSize="28" fill="#818cf8" opacity="0.30">∫</text>
-      <text x="4%" y="56%" fontSize="11.5" fill="#7dd3fc" opacity="0.28">O(n log n)</text>
-      <text x="72%" y="56%" fontSize="11.5" fill="#93c5fd" opacity="0.28">A ⊕ B</text>
-      <text x="5%" y="96%" fontSize="22" fill="#60a5fa" opacity="0.28">Σ</text>
-      <text x="72%" y="96%" fontSize="11.5" fill="#38bdf8" opacity="0.28">2ⁿ − 1</text>
-    </g>
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0" aria-hidden="true">
+      {/* Soft asymmetric ambient color fields */}
+      <div className={`absolute w-80 h-80 sm:w-[28rem] sm:h-[28rem] rounded-full blur-3xl ${cfg.blobA}`} />
+      <div className={`absolute w-72 h-72 sm:w-[26rem] sm:h-[26rem] rounded-full blur-3xl ${cfg.blobB}`} />
 
-    {/* Rich Desktop Formulas & Binary Tree (>= sm) */}
-    <g className="hidden sm:block">
-      <g stroke="#60a5fa" strokeWidth="1.2" strokeOpacity="0.32" fill="#0f172a">
-        <line x1="88%" y1="74%" x2="85.5%" y2="80%" />
-        <line x1="88%" y1="74%" x2="90.5%" y2="80%" />
-        <line x1="85.5%" y1="80%" x2="84%" y2="86%" />
-        <line x1="85.5%" y1="80%" x2="87%" y2="86%" />
-        <circle cx="88%" cy="74%" r="5" fill="#1d4ed8" fillOpacity="0.55" />
-        <circle cx="85.5%" cy="80%" r="4.5" fill="#38bdf8" fillOpacity="0.5" />
-        <circle cx="90.5%" cy="80%" r="4.5" fill="#38bdf8" fillOpacity="0.5" />
-        <circle cx="84%" cy="86%" r="4" fill="#93c5fd" fillOpacity="0.45" />
-        <circle cx="87%" cy="86%" r="4" fill="#93c5fd" fillOpacity="0.45" />
-      </g>
+      {/* Masked faint dot field (fades organically instead of tiling rigidly) */}
+      <div
+        className="absolute inset-0 opacity-45"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(37,99,235,0.22) 1px, transparent 1px)',
+          backgroundSize: '28px 28px',
+          maskImage: 'radial-gradient(ellipse 75% 65% at 50% 45%, black 35%, transparent 100%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 75% 65% at 50% 45%, black 35%, transparent 100%)',
+        }}
+      />
 
-      <g fontFamily="monospace" fontWeight="700">
-        <text x="3.5%" y="17%" fontSize="54" fill="#38bdf8" opacity="0.34">π</text>
-        <text x="11%" y="12%" fontSize="14" fill="#93c5fd" opacity="0.36">Σ(i=1→n) i = n(n+1)/2</text>
-        <text x="72%" y="11%" fontSize="14" fill="#38bdf8" opacity="0.36">T(n) = 2T(n/2) + O(n)</text>
-        <text x="91%" y="25%" fontSize="42" fill="#818cf8" opacity="0.30">∫</text>
-        <text x="2.5%" y="48%" fontSize="13.5" fill="#60a5fa" opacity="0.32">F(A,B,C,D) = A&apos;B + CD&apos;</text>
-        <text x="80%" y="50%" fontSize="13" fill="#7dd3fc" opacity="0.28">01010000 01001001</text>
-        <text x="4%" y="83%" fontSize="15" fill="#38bdf8" opacity="0.36">A ⊕ B = A&apos;B + AB&apos;</text>
-        <text x="36%" y="94%" fontSize="13.5" fill="#93c5fd" opacity="0.30">
-          O(1) &lt; O(log n) &lt; O(n) &lt; O(n log n) &lt; O(n²)
-        </text>
-        <text x="76%" y="91%" fontSize="16" fill="#60a5fa" opacity="0.34">∀x ∈ ℕ, 2ⁿ &gt; n</text>
-      </g>
-    </g>
-  </svg>
-);
-
-/* Clearly Visible Yet Clean Blueprint Math Texture for Light Sections */
-const LightMathBackdrop = ({ id = 'light-math-pattern' }) => (
-  <svg
-    className="absolute inset-0 w-full h-full pointer-events-none select-none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-  >
-    <defs>
-      <pattern id={id} width="240" height="240" patternUnits="userSpaceOnUse">
+      {/* Single non-repeating flowing parametric curve + subtle off-center arc */}
+      <svg
+        viewBox="0 0 1440 360"
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full"
+      >
         <path
-          d="M 60 0 L 60 240 M 120 0 L 120 240 M 180 0 L 180 240 M 0 60 L 240 60 M 0 120 L 240 120 M 0 180 L 240 180"
+          d={cfg.curve}
           fill="none"
           stroke="#2563eb"
-          strokeWidth="0.6"
-          strokeOpacity="0.07"
+          strokeWidth="1.5"
+          strokeOpacity="0.14"
+          strokeDasharray="6 8"
+          className="pp-dash-flow"
         />
-        <path
-          d="M 240 0 L 0 0 0 240"
-          fill="none"
-          stroke="#1d4ed8"
-          strokeWidth="1"
-          strokeOpacity="0.11"
-        />
-        <path d="M -4 0 L 4 0 M 0 -4 L 0 4" stroke="#0284c7" strokeWidth="1.2" strokeOpacity="0.22" />
-
-        <text x="18" y="46" fill="#1d4ed8" fillOpacity="0.15" fontSize="28" fontFamily="monospace" fontWeight="800">
-          π
-        </text>
-        <text x="128" y="42" fill="#0284c7" fillOpacity="0.16" fontSize="12.5" fontFamily="monospace" fontWeight="700">
-          O(n log n)
-        </text>
-        <text x="20" y="168" fill="#1e3a8a" fillOpacity="0.13" fontSize="13" fontFamily="monospace" fontWeight="700">
-          A·B + A&apos;·C
-        </text>
-        <text x="176" y="196" fill="#1d4ed8" fillOpacity="0.16" fontSize="26" fontFamily="monospace" fontWeight="800">
-          Σ
-        </text>
-        <text x="148" y="114" fill="#0284c7" fillOpacity="0.14" fontSize="20" fontFamily="monospace" fontWeight="700">
-          ∫ dx
-        </text>
-
-        <path
-          d="M 22 104 Q 44 82, 66 104 T 110 104"
+        <circle
+          cx="1280"
+          cy="70"
+          r="95"
           fill="none"
           stroke="#0284c7"
-          strokeWidth="1.5"
-          strokeOpacity="0.18"
+          strokeWidth="1"
+          strokeOpacity="0.12"
+          strokeDasharray="4 8"
         />
+      </svg>
 
-        <rect x="86" y="192" width="8" height="8" rx="1.5" fill="#2563eb" fillOpacity="0.16" />
-        <rect x="97" y="192" width="8" height="8" rx="1.5" fill="none" stroke="#0284c7" strokeWidth="1.3" strokeOpacity="0.22" />
-        <rect x="97" y="203" width="8" height="8" rx="1.5" fill="#0284c7" fillOpacity="0.15" />
+      {/* Asymmetrically placed gently floating glyphs */}
+      {cfg.glyphs.map((g, idx) => (
+        <span
+          key={idx}
+          className={`hidden sm:block absolute font-mono font-extrabold text-blue-900/[0.11] pp-float ${g.size}`}
+          style={{
+            left: g.x,
+            top: g.y,
+            animationDuration: g.dur,
+            animationDelay: g.delay,
+            '--pp-rot': g.rot,
+          }}
+        >
+          {g.text}
+        </span>
+      ))}
+    </div>
+  );
+};
 
-        <line x1="196" y1="78" x2="184" y2="96" stroke="#1d4ed8" strokeWidth="1.1" strokeOpacity="0.16" />
-        <line x1="196" y1="78" x2="208" y2="96" stroke="#1d4ed8" strokeWidth="1.1" strokeOpacity="0.16" />
-        <circle cx="196" cy="78" r="3.5" fill="#1d4ed8" fillOpacity="0.18" />
-        <circle cx="184" cy="96" r="3" fill="#0284c7" fillOpacity="0.18" />
-        <circle cx="208" cy="96" r="3" fill="#0284c7" fillOpacity="0.18" />
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill={`url(#${id})`} />
-  </svg>
-);
-
-/* Luminous Math & Logic Texture for the Blue-900 Study Hub Banner */
-const BannerMathTexture = () => (
+/* ============================================================================
+   3. ANIMATED STUDY HUB BANNER BACKDROP
+   ============================================================================ */
+const BannerMathBackdrop = () => (
   <svg
     className="absolute inset-0 w-full h-full pointer-events-none select-none"
+    viewBox="0 0 1440 420"
+    preserveAspectRatio="none"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
     <defs>
-      <pattern id="banner-math-grid" width="80" height="80" patternUnits="userSpaceOnUse">
-        <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#93c5fd" strokeWidth="0.7" strokeOpacity="0.16" />
-        <circle cx="0" cy="0" r="1.4" fill="#7dd3fc" fillOpacity="0.35" />
-      </pattern>
+      <linearGradient id="banner-wave-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.05" />
+        <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.38" />
+        <stop offset="100%" stopColor="#818cf8" stopOpacity="0.1" />
+      </linearGradient>
     </defs>
-    <rect width="100%" height="100%" fill="url(#banner-math-grid)" />
-    <g fontFamily="monospace" fontWeight="700" fill="#7dd3fc">
-      <text x="84%" y="18%" fontSize="40" opacity="0.22">π</text>
-      <text x="64%" y="18%" fontSize="13" opacity="0.22" className="hidden sm:block">F = Σ(0, 2, 5, 7)</text>
-      <text x="74%" y="42%" fontSize="13" opacity="0.18" className="hidden sm:block">void push(int x)</text>
-      <text x="4%" y="92%" fontSize="22" opacity="0.18">2ⁿ − 1</text>
-    </g>
+
     <path
-      d="M 540 20 Q 720 110, 920 40 T 1360 95"
+      d="M -40 310 C 260 110, 620 390, 980 150 S 1320 260, 1500 90"
       fill="none"
-      stroke="#38bdf8"
-      strokeWidth="1.6"
-      strokeOpacity="0.24"
+      stroke="url(#banner-wave-grad)"
+      strokeWidth="2"
+      strokeDasharray="8 8"
+      className="pp-dash-flow"
     />
+    <path
+      d="M 180 30 Q 540 240, 880 120 T 1480 280"
+      fill="none"
+      stroke="#7dd3fc"
+      strokeOpacity="0.16"
+      strokeWidth="1.4"
+    />
+
+    <g fill="#7dd3fc" fontFamily="monospace" fontWeight="700">
+      <text x="86%" y="24%" fontSize="48" opacity="0.18">π</text>
+      <text x="66%" y="18%" fontSize="13" opacity="0.2" className="hidden sm:block">F = Σ(0, 2, 5, 7)</text>
+      <text x="4%" y="88%" fontSize="22" opacity="0.16">2ⁿ − 1</text>
+    </g>
+
+    {/* Asymmetric floating pixels */}
+    <rect x="78%" y="32%" width="7" height="7" rx="1.5" fill="#38bdf8" opacity="0.32" />
+    <rect x="80%" y="35%" width="5" height="5" rx="1" fill="#93c5fd" opacity="0.22" />
+    <rect x="14%" y="18%" width="6" height="6" rx="1.5" fill="#38bdf8" opacity="0.25" />
   </svg>
 );
 
@@ -315,18 +557,19 @@ const App = () => {
   const [activeResultBatch, setActiveResultBatch] = useState('2026');
 
   useEffect(() => {
-    const handleHashChange = () => {
-      setCurrentPage(getPageFromHash());
-      if (
-        window.location.hash.startsWith('#/notes') ||
-        window.location.hash.startsWith('#/admin') ||
-        window.location.hash.startsWith('#/practice')
-      ) {
+    const handleRouteChange = () => {
+      const next = getPageFromHash();
+      setCurrentPage(next);
+      if (next !== 'home') {
         window.scrollTo(0, 0);
       }
     };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('popstate', handleRouteChange);
+    return () => {
+      window.removeEventListener('hashchange', handleRouteChange);
+      window.removeEventListener('popstate', handleRouteChange);
+    };
   }, []);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -414,7 +657,7 @@ const App = () => {
       window.location.href = '/';
       return;
     }
-    window.location.hash = '';
+    window.history.pushState({}, '', '/');
     setCurrentPage('home');
     window.scrollTo(0, 0);
   };
@@ -423,8 +666,8 @@ const App = () => {
     return <PracticeAnalyticsPage onBackHome={handleBackHome} />;
   }
 
-  if (currentPage === 'practice') {
-    return <PracticePage onBackHome={handleBackHome} />;
+  if (currentPage === 'portal') {
+    return <PortalPage onBackHome={handleBackHome} />;
   }
 
   if (currentPage === 'notes') {
@@ -441,73 +684,84 @@ const App = () => {
     return (
       <div
         key={batchKey}
-        className={`min-w-0 border-2 rounded-2xl p-5 sm:p-8 transition-colors shadow-sm backdrop-blur-sm ${
+        className={`min-w-0 rounded-3xl p-5 sm:p-7 transition-all duration-300 shadow-lg hover:shadow-xl border backdrop-blur-md ${
           isBlue
-            ? 'border-blue-100 bg-blue-50/75 hover:bg-blue-50'
-            : 'border-gray-200 bg-gray-50/90 hover:bg-gray-100/90'
+            ? 'border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/70'
+            : 'border-slate-200/90 bg-gradient-to-br from-slate-50/95 via-white to-gray-100/70'
         } ${extraClass}`}
       >
         <div className="flex flex-wrap justify-between items-center gap-2.5 mb-5 sm:mb-6">
           <div>
-            <h3 className={`text-xl sm:text-2xl font-bold ${isBlue ? 'text-blue-900' : 'text-gray-900'}`}>
+            <h3 className={`text-xl sm:text-2xl font-extrabold tracking-tight ${isBlue ? 'text-blue-950' : 'text-slate-900'}`}>
               {batch.title}
             </h3>
-            <p className={`text-xs font-semibold mt-0.5 ${isBlue ? 'text-blue-700' : 'text-gray-600'}`}>
+            <p className={`text-xs font-semibold mt-0.5 ${isBlue ? 'text-blue-700' : 'text-slate-600'}`}>
               {batch.subtitle}
             </p>
           </div>
           <div
-            className={`text-white px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold flex items-center shadow-sm ${
-              isBlue ? 'bg-blue-700' : 'bg-gray-900'
+            className={`text-white px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold flex items-center shadow-sm ${
+              isBlue
+                ? 'bg-gradient-to-r from-blue-700 to-indigo-700'
+                : 'bg-gradient-to-r from-slate-900 to-slate-700'
             }`}
           >
-            <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" /> Avg: {batch.avg}
+            <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 text-amber-300 fill-amber-300" /> Avg: {batch.avg}
           </div>
         </div>
 
         <div
-          className={`bg-white rounded-xl shadow-sm border overflow-hidden ${
-            isBlue ? 'border-blue-100' : 'border-gray-200'
+          className={`bg-white rounded-2xl shadow-sm border overflow-hidden ${
+            isBlue ? 'border-blue-100' : 'border-slate-200'
           }`}
         >
           <div
-            className={`flex items-center justify-between text-white font-semibold py-2.5 sm:py-3 px-3.5 sm:px-4 text-xs sm:text-sm ${
-              isBlue ? 'bg-blue-900' : 'bg-gray-900'
+            className={`flex items-center justify-between text-white font-semibold py-2.5 sm:py-3 px-4 text-xs uppercase tracking-wider ${
+              isBlue ? 'bg-blue-950' : 'bg-slate-900'
             }`}
           >
             <span>Top Scorer Name</span>
-            <span>Marks</span>
+            <span>Score</span>
           </div>
           <div className="divide-y divide-gray-100">
             {batch.students.map((student, i) => (
               <div
                 key={student.name}
-                className={`flex items-center justify-between gap-3 py-3 px-3.5 sm:px-4 transition-colors text-sm ${
-                  isBlue ? 'hover:bg-blue-50/60' : 'hover:bg-gray-50'
+                className={`flex items-center justify-between gap-3 py-3 px-4 transition-colors text-sm ${
+                  isBlue ? 'hover:bg-blue-50/60' : 'hover:bg-slate-50'
                 }`}
               >
-                <div className="font-medium text-gray-800 flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-xs text-gray-400 shrink-0 w-4">{i + 1}.</span>
+                <div className="font-semibold text-gray-800 flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`font-mono text-[11px] font-bold h-6 w-6 rounded-lg flex items-center justify-center shrink-0 ${
+                      student.marks === 100
+                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                        : 'bg-gray-100 text-gray-500'
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
                   <span className="truncate">{student.name}</span>
                 </div>
                 <span
-                  className={`shrink-0 inline-block px-2.5 py-0.5 rounded-full font-bold text-xs ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-extrabold text-xs ${
                     student.marks === 100
                       ? isBlue
                         ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                        : 'bg-gray-900 text-white'
+                        : 'bg-slate-900 text-white'
                       : isBlue
-                      ? 'text-blue-700'
-                      : 'text-gray-900'
+                      ? 'bg-blue-50/70 text-blue-700'
+                      : 'bg-slate-100 text-slate-800'
                   }`}
                 >
-                  {student.marks}
+                  {student.marks === 100 && <Sparkles className="h-3 w-3 text-amber-500" />}
+                  {student.marks} / 100
                 </span>
               </div>
             ))}
           </div>
         </div>
-        <p className="text-xs sm:text-sm text-gray-500 mt-3.5 text-center italic">
+        <p className="text-xs text-gray-500 mt-3.5 text-center italic">
           * Displaying top 5 performers
         </p>
       </div>
@@ -516,6 +770,28 @@ const App = () => {
 
   return (
     <div className="min-h-screen font-sans bg-white text-gray-900 selection:bg-blue-700 selection:text-white overflow-x-hidden">
+      {/* Lightweight keyframes for organic floating math glyphs & flowing curves */}
+      <style>{`
+        @keyframes ppFloat {
+          0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--pp-rot, 0deg)); }
+          50% { transform: translate3d(8px, -14px, 0) rotate(calc(var(--pp-rot, 0deg) + 4deg)); }
+        }
+        @keyframes ppDashFlow {
+          from { stroke-dashoffset: 0; }
+          to { stroke-dashoffset: -140; }
+        }
+        .pp-float {
+          animation: ppFloat 12s ease-in-out infinite;
+          will-change: transform;
+        }
+        .pp-dash-flow {
+          animation: ppDashFlow 18s linear infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .pp-float, .pp-dash-flow { animation: none !important; }
+        }
+      `}</style>
+
       {/* Modals: EnrollModal on school.html, WelcomeModal on index.html */}
       {isSchoolPage ? (
         <EnrollModal
@@ -533,19 +809,19 @@ const App = () => {
       )}
 
       {/* Sticky Navbar */}
-      <nav className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-md border-b border-gray-200 z-50 shadow-sm">
+      <nav className="fixed top-0 left-0 right-0 bg-white/90 backdrop-blur-lg border-b border-gray-200/80 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 sm:h-20 items-center gap-2">
-            {/* Logo area */}
-            <a href="#home" onClick={closeMenu} className="flex items-center space-x-2 sm:space-x-2.5 group min-w-0">
-              <div className="bg-blue-700 group-hover:bg-blue-800 p-1.5 sm:p-2 rounded-lg transition-colors shadow-sm shrink-0">
-                <Code className="text-white h-5 w-5 sm:h-6 sm:w-6" />
+            {/* Logo area (cleaned single container) */}
+            <a href="#home" onClick={closeMenu} className="flex items-center space-x-2.5 group min-w-0">
+              <div className="bg-gradient-to-br from-blue-700 to-indigo-700 group-hover:from-blue-800 group-hover:to-indigo-800 p-1.5 sm:p-2 rounded-xl transition-all shadow-sm shrink-0">
+                <PiLogoMark className="h-6 w-6 sm:h-7 sm:w-7" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-lg sm:text-2xl font-bold text-blue-900 tracking-tight leading-none whitespace-nowrap">
-                  Pi <span className="text-black">&amp;</span> Pixels
+                <span className="text-lg sm:text-2xl font-extrabold text-blue-950 tracking-tight leading-none whitespace-nowrap">
+                  Pi <span className="text-blue-600">&amp;</span> Pixels
                 </span>
-                <span className="text-[9px] sm:text-[11px] font-semibold text-gray-600 tracking-wider sm:tracking-widest uppercase mt-0.5 sm:mt-1 truncate">
+                <span className="text-[9px] sm:text-[10.5px] font-semibold text-gray-500 tracking-wider sm:tracking-widest uppercase mt-0.5 sm:mt-1 truncate">
                   Academy of Computer Science
                 </span>
               </div>
@@ -553,30 +829,30 @@ const App = () => {
 
             {/* Desktop Navigation */}
             <div className="hidden md:flex items-center space-x-5 lg:space-x-6">
-              <a href="#programs" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
+              <a href="#programs" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Courses
               </a>
               <a
                 href="#/notes"
                 onClick={closeMenu}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold hover:bg-blue-100 hover:border-blue-300 shadow-sm transition-all"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-sm font-semibold hover:bg-blue-100 hover:border-blue-300 shadow-xs transition-all"
               >
                 <BookOpen className="h-4 w-4 text-blue-600" />
                 <span>Study Material</span>
                 <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse"></span>
               </a>
               <a
-                href="#/practice"
+                href="#/portal"
                 onClick={closeMenu}
-                className="inline-flex items-center gap-1.5 text-blue-800 hover:text-blue-600 font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition-all"
               >
-                <Target className="h-4 w-4 text-blue-600" />
-                <span>ICSE MCQs</span>
+                <LayoutDashboard className="h-4 w-4 text-sky-300" />
+                <span>Student Portal</span>
               </a>
-              <a href="#results" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
+              <a href="#results" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Results
               </a>
-              <a href="#contact" className="text-gray-700 hover:text-blue-700 font-medium transition-colors">
+              <a href="#contact" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Contact
               </a>
               <a
@@ -587,21 +863,21 @@ const App = () => {
                     setShowEnrollModal(true);
                   }
                 }}
-                className="px-5 py-2.5 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 transition-colors shadow-md"
+                className="px-5 py-2.5 bg-gradient-to-r from-blue-700 to-indigo-700 text-white rounded-xl text-sm font-bold hover:from-blue-800 hover:to-indigo-800 transition-all shadow-md"
               >
                 Enroll
               </a>
             </div>
 
-            {/* Mobile quick Notes pill + menu button */}
+            {/* Mobile quick Portal pill + menu button */}
             <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <a
-                href="#/notes"
+                href="#/portal"
                 onClick={closeMenu}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold active:bg-blue-100"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold active:bg-slate-800"
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>Notes</span>
+                <LayoutDashboard className="h-3.5 w-3.5 text-sky-300" />
+                <span>Portal</span>
               </a>
               <button
                 onClick={toggleMenu}
@@ -625,6 +901,19 @@ const App = () => {
             />
             <div className="relative z-50 md:hidden bg-white border-t border-gray-100 shadow-xl px-4 pt-3 pb-5 space-y-1.5">
               <a
+                href="#/portal"
+                onClick={closeMenu}
+                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors shadow-sm"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <LayoutDashboard className="h-4 w-4 text-sky-300" />
+                  Student Portal
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/15 text-sky-200">
+                  Sign In
+                </span>
+              </a>
+              <a
                 href="#/notes"
                 onClick={closeMenu}
                 className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-blue-800 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-xl transition-colors"
@@ -635,19 +924,6 @@ const App = () => {
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-blue-700 text-white">
                   Free
-                </span>
-              </a>
-              <a
-                href="#/practice"
-                onClick={closeMenu}
-                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-blue-900 bg-gray-50 border border-gray-200 hover:bg-blue-50 rounded-xl transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Target className="h-4 w-4 text-blue-700" />
-                  ICSE Java MCQ Practice
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                  240 Qs
                 </span>
               </a>
               <a href="#method" onClick={closeMenu} className="block px-3.5 py-2.5 text-base font-medium text-gray-700 hover:text-blue-700 hover:bg-gray-50 rounded-lg">
@@ -689,46 +965,43 @@ const App = () => {
         )}
       </nav>
 
-      {/* Hero Section */}
+      {/* Hero Section (Dynamic 60fps Canvas Backdrop) */}
       <section
         id="home"
-        className="relative pt-24 pb-14 sm:pt-32 sm:pb-20 lg:pt-40 lg:pb-28 overflow-hidden bg-gradient-to-br from-gray-950 via-slate-900 to-blue-950"
+        className="relative pt-24 pb-14 sm:pt-32 sm:pb-20 lg:pt-40 lg:pb-28 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_75%_55%_at_50%_-10%,rgba(56,189,248,0.18),transparent_70%)] z-0" />
-        <div className="absolute inset-0 z-0">
-          <HeroMathTexture />
-        </div>
+        <HeroMathCanvas />
         <div className="sm:hidden absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_30%,rgba(15,23,42,0.55),transparent_80%)] z-0 pointer-events-none" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 items-center">
             {/* Left Copy Column */}
             <div className="min-w-0 w-full lg:col-span-7 text-center lg:text-left">
-              <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-blue-900/70 border border-blue-500/40 text-blue-200 font-semibold text-[11px] sm:text-sm uppercase tracking-wider mb-5 sm:mb-6 shadow-[0_0_20px_rgba(29,78,216,0.4)]">
-                <span className="w-2 h-2 rounded-full bg-blue-400 mr-2 animate-pulse"></span>
+              <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-blue-900/60 backdrop-blur-md border border-sky-400/35 text-sky-200 font-semibold text-[11px] sm:text-sm uppercase tracking-wider mb-5 sm:mb-6 shadow-[0_0_24px_rgba(56,189,248,0.22)]">
+                <span className="w-2 h-2 rounded-full bg-sky-400 mr-2 animate-pulse"></span>
                 Admissions Open • 2026 &amp; 2027
               </div>
 
-              <h1 className="text-[1.75rem] leading-[1.18] sm:text-5xl lg:text-[3.5rem] font-extrabold text-white tracking-tight mb-4 sm:mb-6 break-words">
+              <h1 className="text-[1.8rem] leading-[1.15] sm:text-5xl lg:text-[3.6rem] font-extrabold text-white tracking-tight mb-4 sm:mb-6 break-words">
                 Beyond Computer Science.
-                <span className="block mt-1.5 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-blue-200 to-white">
+                <span className="block mt-1.5 text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-blue-200 to-white">
                   Into the Science of Tomorrow.
                 </span>
               </h1>
 
-              <p className="max-w-2xl mx-auto lg:mx-0 text-sm sm:text-xl font-medium text-blue-100/95 leading-relaxed mb-4">
+              <p className="max-w-2xl mx-auto lg:mx-0 text-sm sm:text-xl font-medium text-blue-100/90 leading-relaxed mb-4">
                 Where Mathematics, Computing, Logic and Emerging Technologies converge — from ICSE &amp; ISC foundations to University Computer Science, AI, and Data Science.
               </p>
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-1 text-base sm:text-lg font-bold tracking-wide text-white mb-7 sm:mb-8">
                 <span>Explore. Understand. Create.</span>
-                <span className="hidden sm:inline text-blue-500">•</span>
-                <span className="text-sm sm:text-base font-medium italic text-blue-300">
+                <span className="hidden sm:inline text-sky-400">•</span>
+                <span className="text-sm sm:text-base font-medium italic text-sky-300">
                   By Subhasis Sir.
                 </span>
               </div>
 
-              {/* Dual Primary CTAs */}
+              {/* Primary CTAs */}
               <div className="flex flex-col sm:flex-row justify-center lg:justify-start gap-3 sm:gap-4">
                 <a
                   href="#enroll"
@@ -738,59 +1011,60 @@ const App = () => {
                       setShowEnrollModal(true);
                     }
                   }}
-                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-bold text-base sm:text-lg transition-all transform hover:-translate-y-0.5 shadow-[0_8px_25px_rgba(37,99,235,0.4)] flex items-center justify-center"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-base sm:text-lg transition-all transform hover:-translate-y-0.5 shadow-[0_10px_30px_rgba(37,99,235,0.45)] flex items-center justify-center"
                 >
                   Enroll Now <ChevronRight className="ml-2 h-5 w-5" />
                 </a>
                 <a
-                  href="#/notes"
-                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-white/10 hover:bg-white/15 active:bg-white/20 text-white border border-blue-400/35 rounded-xl font-bold text-base sm:text-lg backdrop-blur-sm transition-all flex items-center justify-center gap-2"
+                  href="#/portal"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-white/10 hover:bg-white/15 active:bg-white/20 text-white border border-sky-400/35 rounded-xl font-bold text-base sm:text-lg backdrop-blur-md transition-all flex items-center justify-center gap-2"
                 >
-                  <BookOpen className="h-5 w-5 text-blue-300" />
-                  <span>Explore Study Hub</span>
-                  <ArrowUpRight className="h-4 w-4 text-blue-300" />
+                  <LayoutDashboard className="h-5 w-5 text-sky-300" />
+                  <span>Student Portal</span>
+                  <ArrowUpRight className="h-4 w-4 text-sky-300" />
                 </a>
               </div>
             </div>
 
             {/* Right Interactive Academic Blueprint Card */}
             <div className="min-w-0 w-full lg:col-span-5">
-              <div className="rounded-2xl bg-gray-950/90 border border-blue-500/30 shadow-2xl backdrop-blur-md overflow-hidden">
-                <div className="px-4 sm:px-5 py-3 bg-gray-900/90 border-b border-gray-800 flex items-center justify-between gap-2">
+              <div className="rounded-3xl bg-slate-950/85 border border-sky-400/25 shadow-[0_24px_60px_rgba(2,6,23,0.65)] backdrop-blur-xl overflow-hidden">
+                <div className="px-4 sm:px-5 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-gray-600"></span>
-                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-blue-500"></span>
-                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-blue-300"></span>
+                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-rose-400/80"></span>
+                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-amber-400/80"></span>
+                    <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-emerald-400/80"></span>
                   </div>
-                  <span className="font-mono text-[11px] sm:text-xs text-blue-300 font-semibold tracking-wider truncate">
+                  <span className="font-mono text-[11px] sm:text-xs text-sky-300 font-semibold tracking-wider truncate">
                     pi_and_pixels.blueprint
                   </span>
                 </div>
 
                 <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
-                  <div className="font-mono text-[11px] sm:text-sm bg-gray-900/90 rounded-xl p-3.5 sm:p-4 border border-gray-800 leading-relaxed text-blue-100 overflow-x-auto max-w-full">
-                    <p className="text-gray-400">// First-Principles CS Curriculum</p>
+                  <div className="font-mono text-[11px] sm:text-sm bg-slate-900/90 rounded-2xl p-4 border border-slate-800 leading-relaxed text-blue-100 overflow-x-auto max-w-full">
+                    <p className="text-slate-400">// First-Principles CS Curriculum</p>
                     <p>
-                      <span className="text-blue-400">const</span> focus = [
+                      <span className="text-sky-400">const</span> focus = [
                     </p>
                     <p className="pl-3.5 sm:pl-5">
-                      <span className="text-blue-200">&quot;Logic &amp; K-Maps&quot;</span>,{' '}
-                      <span className="text-blue-200">&quot;Java &amp; Python&quot;</span>,
+                      <span className="text-emerald-300">&quot;Logic &amp; K-Maps&quot;</span>,{' '}
+                      <span className="text-emerald-300">&quot;Java &amp; Python&quot;</span>,
                     </p>
                     <p className="pl-3.5 sm:pl-5">
-                      <span className="text-blue-200">&quot;DSA &amp; Big-O&quot;</span>,{' '}
-                      <span className="text-blue-200">&quot;AI &amp; Data Science&quot;</span>
+                      <span className="text-emerald-300">&quot;DSA &amp; Big-O&quot;</span>,{' '}
+                      <span className="text-emerald-300">&quot;AI &amp; Data Science&quot;</span>
                     </p>
                     <p>];</p>
                     <p className="mt-1.5">
-                      <span className="text-blue-400">while</span> (curious) &#123;{' '}
+                      <span className="text-sky-400">while</span> (curious) &#123;{' '}
                       <span className="text-white font-semibold">masterFundamentals()</span>; &#125;
+                      <span className="inline-block w-1.5 h-4 bg-sky-400 ml-1 align-middle animate-pulse" />
                     </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                    <div className="min-w-0 rounded-xl bg-blue-950/70 border border-blue-800/50 p-3 sm:p-3.5">
-                      <p className="font-mono text-[10px] sm:text-[11px] text-blue-300 uppercase tracking-wider">
+                    <div className="min-w-0 rounded-2xl bg-gradient-to-br from-blue-950/90 to-slate-900/90 border border-sky-500/25 p-3.5">
+                      <p className="font-mono text-[10px] sm:text-[11px] text-sky-300 uppercase tracking-wider">
                         Board Excellence
                       </p>
                       <p className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 leading-tight">
@@ -800,8 +1074,8 @@ const App = () => {
                         Perfect 100/100 Scores
                       </p>
                     </div>
-                    <div className="min-w-0 rounded-xl bg-blue-950/70 border border-blue-800/50 p-3 sm:p-3.5">
-                      <p className="font-mono text-[10px] sm:text-[11px] text-blue-300 uppercase tracking-wider">
+                    <div className="min-w-0 rounded-2xl bg-gradient-to-br from-indigo-950/90 to-slate-900/90 border border-indigo-400/25 p-3.5">
+                      <p className="font-mono text-[10px] sm:text-[11px] text-indigo-300 uppercase tracking-wider">
                         Batch Average
                       </p>
                       <p className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 leading-tight">
@@ -817,7 +1091,7 @@ const App = () => {
                     {['ICSE / ISC (VI–XII)', 'CBSE (IX–XII)', 'B.Tech / BCA / MCA', 'AI & Data Science'].map((tag) => (
                       <span
                         key={tag}
-                        className="text-[10.5px] sm:text-[11px] font-semibold px-2.5 py-1 rounded-md bg-gray-800 text-blue-200 border border-gray-700"
+                        className="text-[10.5px] sm:text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-800/90 text-sky-200 border border-slate-700"
                       >
                         {tag}
                       </span>
@@ -828,17 +1102,17 @@ const App = () => {
             </div>
           </div>
 
-          {/* Bottom Stats Strip */}
-          <div className="mt-10 sm:mt-14 pt-6 sm:pt-8 border-t border-gray-800 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6 text-left">
+          {/* Bottom Glass Stats Strip */}
+          <div className="mt-10 sm:mt-14 pt-6 sm:pt-8 border-t border-white/10 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5 text-left">
             {[
               { value: '100 / 100', label: 'Many Perfect Board Centums' },
               { value: '92.26%', label: 'Peak ICSE Batch Average' },
               { value: 'Class VI → MCA', label: 'School Boards to Degree CS' },
-              { value: 'Free Study Hub', label: 'Notes, Diagrams & Mocks' },
+              { value: 'Free Study Hub', label: 'Notes, Portal & Digital Tests' },
             ].map((stat) => (
               <div
                 key={stat.label}
-                className="min-w-0 rounded-xl bg-white/[0.04] border border-blue-500/20 p-3.5 sm:bg-transparent sm:border-0 sm:p-0 sm:px-2"
+                className="min-w-0 rounded-2xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/10 p-4 backdrop-blur-sm transition-colors"
               >
                 <p className="text-base sm:text-2xl font-extrabold text-white">{stat.value}</p>
                 <p className="text-[11px] sm:text-sm text-blue-200/80 mt-1 leading-snug">{stat.label}</p>
@@ -849,23 +1123,23 @@ const App = () => {
       </section>
 
       {/* Academic Philosophy / The Pi & Pixels Method */}
-      <section id="method" className="relative py-14 sm:py-20 bg-white overflow-hidden border-b border-gray-100">
-        <LightMathBackdrop id="method-math-bg" />
+      <section id="method" className="relative py-16 sm:py-22 bg-white overflow-hidden border-b border-gray-100">
+        <OrganicMathBackdrop variant="method" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
-            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full mb-3">
+            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-blue-50 border border-blue-200 px-3.5 py-1 rounded-full mb-3">
               π (Logic) + Pixels (Computation)
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight mb-3 sm:mb-4">
               The Pi &amp; Pixels Approach
             </h2>
-            <div className="w-20 sm:w-24 h-1 bg-blue-700 mx-auto rounded-full mb-4 sm:mb-5"></div>
+            <div className="w-20 sm:w-24 h-1 bg-gradient-to-r from-blue-600 to-sky-400 mx-auto rounded-full mb-4 sm:mb-5"></div>
             <p className="text-base sm:text-lg text-gray-600">
               We don&apos;t teach students to memorize syntax for a single exam — we train mathematical reasoning, algorithmic clarity, and clean engineering habits.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
             {[
               {
                 icon: Target,
@@ -896,17 +1170,18 @@ const App = () => {
               return (
                 <div
                   key={item.title}
-                  className="min-w-0 bg-white/95 rounded-2xl p-5 sm:p-6 border border-gray-200 shadow-sm hover:shadow-lg hover:border-blue-300 transition-all duration-300 flex flex-col"
+                  className="group min-w-0 bg-white/90 backdrop-blur-sm rounded-3xl p-6 border border-gray-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-blue-300 transition-all duration-300 flex flex-col relative overflow-hidden"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
-                    <div className="p-2 sm:p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 to-sky-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="p-2.5 rounded-2xl bg-blue-50 text-blue-700 border border-blue-100 group-hover:bg-blue-700 group-hover:text-white transition-colors">
                       <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
-                    <span className="font-mono text-[10.5px] sm:text-[11px] font-bold text-blue-700 uppercase tracking-wider">
+                    <span className="font-mono text-[10.5px] font-bold text-blue-700 uppercase tracking-wider">
                       {item.badge}
                     </span>
                   </div>
-                  <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-1.5 sm:mb-2">{item.title}</h3>
+                  <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2">{item.title}</h3>
                   <p className="text-sm text-gray-600 leading-relaxed flex-1">{item.desc}</p>
                 </div>
               );
@@ -916,15 +1191,17 @@ const App = () => {
       </section>
 
       {/* Programs Section */}
-      <section id="programs" className="relative py-14 sm:py-20 bg-gray-50 overflow-hidden">
-        <LightMathBackdrop id="programs-math-bg" />
+      <section id="programs" className="relative py-16 sm:py-22 bg-slate-50/80 overflow-hidden">
+        <OrganicMathBackdrop variant="programs" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
-            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-white border border-blue-200 px-3 py-1 rounded-full mb-3">
+            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-white border border-blue-200 px-3.5 py-1 rounded-full mb-3">
               Structured Pathways
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">Our Programs</h2>
-            <div className="w-20 sm:w-24 h-1 bg-blue-700 mx-auto rounded-full mb-4 sm:mb-6"></div>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight mb-3 sm:mb-4">
+              Our Programs
+            </h2>
+            <div className="w-20 sm:w-24 h-1 bg-gradient-to-r from-blue-600 to-sky-400 mx-auto rounded-full mb-4 sm:mb-6"></div>
             <p className="text-base sm:text-lg text-gray-600">
               Comprehensive curricula designed to build an unshakeable foundation and advance your technical expertise.
             </p>
@@ -932,55 +1209,71 @@ const App = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-10">
             {/* Board Curriculum Card */}
-            <div className="min-w-0 bg-white rounded-2xl shadow-lg sm:shadow-xl border border-gray-100 overflow-hidden hover:shadow-2xl transition-shadow duration-300 flex flex-col">
-              <div className="bg-blue-900 px-5 py-4 sm:px-8 sm:py-6 flex items-center justify-between gap-3">
+            <div className="min-w-0 bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-gray-200/80 overflow-hidden hover:shadow-2xl transition-all duration-300 flex flex-col">
+              <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-blue-900 px-6 py-5 sm:px-8 sm:py-6 flex items-center justify-between gap-3">
                 <div className="flex items-center min-w-0">
-                  <BookOpen className="h-7 w-7 sm:h-8 sm:w-8 text-blue-300 mr-3 sm:mr-4 shrink-0" />
+                  <div className="p-2.5 rounded-2xl bg-white/10 border border-white/15 mr-3.5 shrink-0">
+                    <BookOpen className="h-6 w-6 text-sky-300" />
+                  </div>
                   <div className="min-w-0">
-                    <h3 className="text-xl sm:text-2xl font-bold text-white leading-tight">Board Curriculum</h3>
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-tight">Board Curriculum</h3>
                     <p className="text-xs text-blue-200 mt-0.5 truncate">School Foundation &amp; Board Excellence</p>
                   </div>
                 </div>
-                <span className="shrink-0 font-mono text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-md bg-blue-800 text-blue-100 border border-blue-700">
+                <span className="shrink-0 font-mono text-xs font-bold px-3 py-1 rounded-lg bg-white/10 text-sky-200 border border-white/15">
                   VI – XII
                 </span>
               </div>
-              <div className="p-5 sm:p-8 flex-1 flex flex-col justify-between">
-                <ul className="space-y-5 sm:space-y-6">
-                  <li className="flex items-start">
-                    <div className="flex-shrink-0 mt-1">
-                      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-blue-100 flex items-center justify-center">
-                        <div className="h-2 w-2 rounded-full bg-blue-700"></div>
+              <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between">
+                <div className="space-y-6">
+                  <ul className="space-y-5 sm:space-y-6">
+                    <li className="flex items-start">
+                      <div className="flex-shrink-0 mt-1">
+                        <div className="h-6 w-6 rounded-full bg-blue-100 flex items-center justify-center">
+                          <div className="h-2 w-2 rounded-full bg-blue-700"></div>
+                        </div>
                       </div>
-                    </div>
-                    <div className="ml-3 sm:ml-4">
-                      <h4 className="text-lg sm:text-xl font-bold text-gray-900">ICSE &amp; ISC Curriculum</h4>
-                      <p className="text-blue-700 font-semibold text-xs sm:text-sm mb-1.5">
-                        Class VI to XII (Computer Applications &amp; Computer Science)
-                      </p>
-                      <p className="text-sm text-gray-600 leading-relaxed">
-                        Structured coverage of Java (BlueJ), Python foundations, Boolean Algebra &amp; K-Maps, Combinational Circuits, Recursion, 2D Matrices, Data Structures, and 70/100-mark board papers.
-                      </p>
-                    </div>
-                  </li>
-                  <li className="flex items-start">
-                    <div className="flex-shrink-0 mt-1">
-                      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-blue-100 flex items-center justify-center">
-                        <div className="h-2 w-2 rounded-full bg-blue-700"></div>
+                      <div className="ml-3.5">
+                        <h4 className="text-lg sm:text-xl font-bold text-gray-900">ICSE &amp; ISC Curriculum</h4>
+                        <p className="text-blue-700 font-semibold text-xs sm:text-sm mb-1.5">
+                          Class VI to XII (Computer Applications &amp; Computer Science)
+                        </p>
+                        <p className="text-sm text-gray-600 leading-relaxed">
+                          Structured coverage of Java (BlueJ), Python foundations, Boolean Algebra &amp; K-Maps, Combinational Circuits, Recursion, 2D Matrices, Data Structures, and 70/100-mark board papers.
+                        </p>
                       </div>
-                    </div>
-                    <div className="ml-3 sm:ml-4">
-                      <h4 className="text-lg sm:text-xl font-bold text-gray-900">CBSE Curriculum</h4>
-                      <p className="text-blue-700 font-semibold text-xs sm:text-sm mb-1.5">
-                        Class IX to XII (Computer Science &amp; IP)
-                      </p>
-                      <p className="text-sm text-gray-600 leading-relaxed">
-                        Python programming, data handling, SQL &amp; relational databases, computer networks, and practical project guidance tailored for top board performance.
-                      </p>
-                    </div>
-                  </li>
-                </ul>
-                <div className="mt-6 sm:mt-8 pt-4 sm:pt-5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                    </li>
+                    <li className="flex items-start">
+                      <div className="flex-shrink-0 mt-1">
+                        <div className="h-6 w-6 rounded-full bg-blue-100 flex items-center justify-center">
+                          <div className="h-2 w-2 rounded-full bg-blue-700"></div>
+                        </div>
+                      </div>
+                      <div className="ml-3.5">
+                        <h4 className="text-lg sm:text-xl font-bold text-gray-900">CBSE Curriculum</h4>
+                        <p className="text-blue-700 font-semibold text-xs sm:text-sm mb-1.5">
+                          Class IX to XII (Computer Science &amp; IP)
+                        </p>
+                        <p className="text-sm text-gray-600 leading-relaxed">
+                          Python programming, data handling, SQL &amp; relational databases, computer networks, and practical project guidance tailored for top board performance.
+                        </p>
+                      </div>
+                    </li>
+                  </ul>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {['Java (BlueJ)', 'Python', 'Boolean & K-Maps', 'SQL', 'Board Mocks'].map((pill) => (
+                      <span
+                        key={pill}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-100"
+                      >
+                        {pill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-7 pt-5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
                   <a href="#/notes" className="text-sm font-bold text-blue-700 hover:text-blue-900 inline-flex items-center">
                     Browse Free Notes <ChevronRight className="h-4 w-4 ml-1" />
                   </a>
@@ -1001,62 +1294,78 @@ const App = () => {
             </div>
 
             {/* Specialized Programs Card */}
-            <div className="min-w-0 bg-white rounded-2xl shadow-lg sm:shadow-xl border border-gray-100 overflow-hidden hover:shadow-2xl transition-shadow duration-300 flex flex-col">
-              <div className="bg-blue-700 px-5 py-4 sm:px-8 sm:py-6 flex items-center justify-between gap-3">
+            <div className="min-w-0 bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-gray-200/80 overflow-hidden hover:shadow-2xl transition-all duration-300 flex flex-col">
+              <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 px-6 py-5 sm:px-8 sm:py-6 flex items-center justify-between gap-3">
                 <div className="flex items-center min-w-0">
-                  <Award className="h-7 w-7 sm:h-8 sm:w-8 text-blue-200 mr-3 sm:mr-4 shrink-0" />
+                  <div className="p-2.5 rounded-2xl bg-white/15 border border-white/20 mr-3.5 shrink-0">
+                    <Award className="h-6 w-6 text-white" />
+                  </div>
                   <div className="min-w-0">
-                    <h3 className="text-xl sm:text-2xl font-bold text-white leading-tight">Degree &amp; Specialized</h3>
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-tight">Degree &amp; Specialized</h3>
                     <p className="text-xs text-blue-100 mt-0.5 truncate">University CS &amp; Emerging Tech Tracks</p>
                   </div>
                 </div>
-                <span className="shrink-0 font-mono text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-md bg-blue-800 text-blue-100 border border-blue-600">
+                <span className="shrink-0 font-mono text-xs font-bold px-3 py-1 rounded-lg bg-white/15 text-white border border-white/20">
                   UG / PG
                 </span>
               </div>
-              <div className="p-5 sm:p-8 flex-1 flex flex-col justify-between">
-                <ul className="space-y-4 sm:space-y-5">
-                  <li className="flex items-start">
-                    <div className="flex-shrink-0 mt-1">
-                      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
-                        <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-700" />
+              <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between">
+                <div className="space-y-6">
+                  <ul className="space-y-4 sm:space-y-5">
+                    <li className="flex items-start">
+                      <div className="flex-shrink-0 mt-1">
+                        <div className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
+                          <ChevronRight className="h-4 w-4 text-blue-700" />
+                        </div>
                       </div>
-                    </div>
-                    <div className="ml-3 sm:ml-4">
-                      <h4 className="text-base sm:text-lg font-bold text-gray-900">B.Tech, BCA, MCA, BSc CS</h4>
-                      <p className="text-sm text-gray-600">
-                        Core university subjects: C/C++/Java/Python, Data Structures &amp; Algorithms, DBMS, Operating Systems, Digital Logic &amp; Computer Architecture.
-                      </p>
-                    </div>
-                  </li>
-                  <li className="flex items-start">
-                    <div className="flex-shrink-0 mt-1">
-                      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
-                        <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-700" />
+                      <div className="ml-3.5">
+                        <h4 className="text-base sm:text-lg font-bold text-gray-900">B.Tech, BCA, MCA, BSc CS</h4>
+                        <p className="text-sm text-gray-600">
+                          Core university subjects: C/C++/Java/Python, Data Structures &amp; Algorithms, DBMS, Operating Systems, Digital Logic &amp; Computer Architecture.
+                        </p>
                       </div>
-                    </div>
-                    <div className="ml-3 sm:ml-4">
-                      <h4 className="text-base sm:text-lg font-bold text-gray-900">Artificial Intelligence</h4>
-                      <p className="text-sm text-gray-600">
-                        Machine Learning fundamentals, Neural Networks, mathematical foundations, and modern AI workflows.
-                      </p>
-                    </div>
-                  </li>
-                  <li className="flex items-start">
-                    <div className="flex-shrink-0 mt-1">
-                      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
-                        <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-700" />
+                    </li>
+                    <li className="flex items-start">
+                      <div className="flex-shrink-0 mt-1">
+                        <div className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
+                          <ChevronRight className="h-4 w-4 text-blue-700" />
+                        </div>
                       </div>
-                    </div>
-                    <div className="ml-3 sm:ml-4">
-                      <h4 className="text-base sm:text-lg font-bold text-gray-900">Data Science</h4>
-                      <p className="text-sm text-gray-600">
-                        Statistical thinking, Python data analysis, visualization, and real-world analytical problem solving.
-                      </p>
-                    </div>
-                  </li>
-                </ul>
-                <div className="mt-6 sm:mt-8 pt-4 sm:pt-5 border-t border-gray-100 flex items-center justify-end">
+                      <div className="ml-3.5">
+                        <h4 className="text-base sm:text-lg font-bold text-gray-900">Artificial Intelligence</h4>
+                        <p className="text-sm text-gray-600">
+                          Machine Learning fundamentals, Neural Networks, mathematical foundations, and modern AI workflows.
+                        </p>
+                      </div>
+                    </li>
+                    <li className="flex items-start">
+                      <div className="flex-shrink-0 mt-1">
+                        <div className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center border border-blue-200">
+                          <ChevronRight className="h-4 w-4 text-blue-700" />
+                        </div>
+                      </div>
+                      <div className="ml-3.5">
+                        <h4 className="text-base sm:text-lg font-bold text-gray-900">Data Science</h4>
+                        <p className="text-sm text-gray-600">
+                          Statistical thinking, Python data analysis, visualization, and real-world analytical problem solving.
+                        </p>
+                      </div>
+                    </li>
+                  </ul>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {['DSA & Algorithms', 'C / C++ / Java', 'DBMS & OS', 'Machine Learning', 'Data Science'].map((pill) => (
+                      <span
+                        key={pill}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-100"
+                      >
+                        {pill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-7 pt-5 border-t border-gray-100 flex items-center justify-end">
                   <a
                     href="#enroll"
                     onClick={(e) => {
@@ -1077,43 +1386,43 @@ const App = () => {
       </section>
 
       {/* Free Study Hub Showcase Banner */}
-      <section className="py-12 sm:py-16 bg-gradient-to-r from-blue-950 via-blue-900 to-blue-800 text-white relative overflow-hidden">
-        <BannerMathTexture />
+      <section className="py-14 sm:py-18 bg-gradient-to-r from-slate-950 via-blue-950 to-blue-900 text-white relative overflow-hidden">
+        <BannerMathBackdrop />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
             <div className="min-w-0 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-800/90 border border-blue-500/60 text-blue-100 text-[11px] sm:text-xs font-bold uppercase tracking-wider mb-3.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-sky-400/35 text-sky-200 text-[11px] sm:text-xs font-bold uppercase tracking-wider mb-3.5 backdrop-blur-sm">
                 <Zap className="h-3.5 w-3.5 text-sky-300" />
                 Open Digital Resource
               </div>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-2.5 sm:mb-3">
                 Explore the Pi &amp; Pixels Study Hub
               </h2>
-              <p className="text-blue-100 text-sm sm:text-lg leading-relaxed max-w-2xl">
-                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, LaTeX mathematical proofs, Java/Python programs, and 240 interactive ICSE Java practice MCQs.
+              <p className="text-blue-100/90 text-sm sm:text-lg leading-relaxed max-w-2xl">
+                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, LaTeX mathematical proofs, plus interactive MCQs, digital tests, and progress analytics inside the Student Portal.
               </p>
             </div>
 
             <div className="min-w-0 lg:col-span-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3 lg:justify-end">
               <a
                 href="#/notes"
-                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-white text-blue-900 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-base shadow-lg transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-white text-blue-950 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-base shadow-lg transition-all flex items-center justify-center gap-2"
               >
                 <BookOpen className="h-5 w-5 text-blue-700" />
                 Open Study Hub
                 <ChevronRight className="h-5 w-5" />
               </a>
               <a
-                href="#/practice"
-                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-blue-800/80 hover:bg-blue-700 text-white border border-blue-400/50 rounded-xl font-extrabold text-base shadow-md transition-all flex items-center justify-center gap-2"
+                href="#/portal"
+                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-blue-600/80 hover:bg-blue-600 text-white border border-sky-400/40 rounded-xl font-extrabold text-base shadow-md backdrop-blur-sm transition-all flex items-center justify-center gap-2"
               >
-                <Target className="h-5 w-5 text-sky-300" />
-                ICSE Java MCQs
+                <LayoutDashboard className="h-5 w-5 text-sky-200" />
+                Student Portal
               </a>
             </div>
           </div>
 
-          <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          <div className="mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {[
               { cls: 'Class 8', desc: 'OS, GUI, Java & Python' },
               { cls: 'Class 9', desc: 'OOP Java, Loops & Patterns' },
@@ -1124,15 +1433,15 @@ const App = () => {
               <a
                 key={item.cls}
                 href="#/notes"
-                className={`min-w-0 rounded-xl bg-blue-950/65 hover:bg-blue-800/80 border border-blue-600/60 p-3 sm:p-3.5 transition-colors group backdrop-blur-sm ${
+                className={`min-w-0 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-sky-300/45 p-3.5 sm:p-4 transition-all group backdrop-blur-md ${
                   idx === 4 ? 'col-span-2 sm:col-span-1' : ''
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-sm">{item.cls}</span>
+                  <span className="font-extrabold text-white text-sm">{item.cls}</span>
                   <ArrowUpRight className="h-4 w-4 text-sky-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                 </div>
-                <p className="text-xs text-blue-200 mt-1">{item.desc}</p>
+                <p className="text-xs text-blue-200/85 mt-1">{item.desc}</p>
               </a>
             ))}
           </div>
@@ -1140,17 +1449,17 @@ const App = () => {
       </section>
 
       {/* Outstanding Results Section */}
-      <section id="results" className="relative py-14 sm:py-20 bg-white overflow-hidden">
-        <LightMathBackdrop id="results-math-bg" />
+      <section id="results" className="relative py-16 sm:py-22 bg-white overflow-hidden">
+        <OrganicMathBackdrop variant="results" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-16">
-            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full mb-3">
+            <span className="inline-block font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-blue-50 border border-blue-200 px-3.5 py-1 rounded-full mb-3">
               Proven Track Record
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-3 sm:mb-4 flex items-center justify-center">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight mb-3 sm:mb-4 flex items-center justify-center">
               <Trophy className="mr-2.5 sm:mr-3 h-7 w-7 sm:h-8 sm:w-8 text-blue-600" /> Outstanding Results
             </h2>
-            <div className="w-20 sm:w-24 h-1 bg-black mx-auto rounded-full mb-4 sm:mb-6"></div>
+            <div className="w-20 sm:w-24 h-1 bg-gradient-to-r from-slate-900 to-blue-600 mx-auto rounded-full mb-4 sm:mb-6"></div>
             <p className="text-base sm:text-lg text-gray-600">
               Consistently achieving top scores and perfect centums in ICSE Computer Applications under the guidance of Subhasis Das.
             </p>
@@ -1195,26 +1504,26 @@ const App = () => {
       </section>
 
       {/* Enrollment Inquiry Section */}
-      <section id="enroll" className="relative py-14 sm:py-20 bg-blue-50 overflow-hidden">
-        <LightMathBackdrop id="enroll-math-bg" />
+      <section id="enroll" className="relative py-16 sm:py-22 bg-blue-50/70 overflow-hidden">
+        <OrganicMathBackdrop variant="enroll" />
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-8 sm:mb-12">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-white border border-blue-200 px-3 py-1 rounded-full mb-3">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-blue-700 bg-white border border-blue-200 px-3.5 py-1 rounded-full mb-3">
               <GraduationCap className="h-3.5 w-3.5" /> Admission Inquiry
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight mb-3 sm:mb-4">
               Start Your Journey
             </h2>
-            <div className="w-20 sm:w-24 h-1 bg-blue-700 mx-auto rounded-full mb-4 sm:mb-6"></div>
+            <div className="w-20 sm:w-24 h-1 bg-gradient-to-r from-blue-600 to-sky-400 mx-auto rounded-full mb-4 sm:mb-6"></div>
             <p className="text-base sm:text-lg text-gray-600">
               Fill out the inquiry form below, and we will reach out with batch schedules and enrollment guidance.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl shadow-xl p-5 sm:p-8 md:p-12 border border-blue-100">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl p-5 sm:p-8 md:p-12 border border-blue-100">
             {formStatus === 'success' ? (
               <div className="text-center py-10 sm:py-12">
-                <CheckCircle className="h-14 w-14 sm:h-16 sm:w-16 text-green-500 mx-auto mb-4" />
+                <CheckCircle className="h-14 w-14 sm:h-16 sm:w-16 text-emerald-500 mx-auto mb-4" />
                 <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2">
                   Inquiry Submitted Successfully!
                 </h3>
@@ -1223,7 +1532,7 @@ const App = () => {
                 </p>
                 <button
                   onClick={() => setFormStatus('idle')}
-                  className="px-6 py-2.5 bg-blue-700 text-white rounded-lg font-semibold hover:bg-blue-800 transition-colors"
+                  className="px-6 py-2.5 bg-blue-700 text-white rounded-xl font-semibold hover:bg-blue-800 transition-colors"
                 >
                   Submit Another Inquiry
                 </button>
@@ -1232,7 +1541,7 @@ const App = () => {
               <form onSubmit={handleEnrollSubmit} className="space-y-4 sm:space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                   <div>
-                    <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="name" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                       Student Name *
                     </label>
                     <input
@@ -1242,13 +1551,13 @@ const App = () => {
                       required
                       value={formData.name}
                       onChange={handleFormChange}
-                      className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
+                      className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
                       placeholder="Enter full name"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="phone" className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="phone" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                       Phone Number *
                     </label>
                     <input
@@ -1259,13 +1568,13 @@ const App = () => {
                       required
                       value={formData.phone}
                       onChange={handleFormChange}
-                      className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
+                      className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
                       placeholder="e.g. +91 9876543210"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="session" className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="session" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                       Session *
                     </label>
                     <select
@@ -1274,7 +1583,7 @@ const App = () => {
                       required
                       value={formData.session}
                       onChange={handleFormChange}
-                      className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all bg-white"
+                      className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all bg-white"
                     >
                       <option value="" disabled>Select Session</option>
                       <option value="2026">2026</option>
@@ -1283,7 +1592,7 @@ const App = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="board" className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="board" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                       Board / University *
                     </label>
                     <select
@@ -1292,7 +1601,7 @@ const App = () => {
                       required
                       value={formData.board}
                       onChange={handleFormChange}
-                      className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all bg-white"
+                      className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all bg-white"
                     >
                       <option value="" disabled>Select Board</option>
                       <option value="ICSE">ICSE</option>
@@ -1305,7 +1614,7 @@ const App = () => {
                 </div>
 
                 <div>
-                  <label htmlFor="grade" className="block text-sm font-semibold text-gray-700 mb-1">
+                  <label htmlFor="grade" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                     Class / Grade / Program *
                   </label>
                   <input
@@ -1315,13 +1624,13 @@ const App = () => {
                     required
                     value={formData.grade}
                     onChange={handleFormChange}
-                    className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
+                    className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all"
                     placeholder="e.g. Class 10, Class 12 ISC, BCA 1st Year, B.Tech CSE"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="message" className="block text-sm font-semibold text-gray-700 mb-1">
+                  <label htmlFor="message" className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1.5">
                     Brief Message (Optional)
                   </label>
                   <textarea
@@ -1330,13 +1639,13 @@ const App = () => {
                     rows="3"
                     value={formData.message}
                     onChange={handleFormChange}
-                    className="w-full px-3.5 sm:px-4 py-3 text-base rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all resize-none"
+                    className="w-full px-4 py-3 text-base rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none transition-all resize-none"
                     placeholder="Any specific questions or course interests?"
                   ></textarea>
                 </div>
 
                 {formStatus === 'error' && (
-                  <div className="p-3.5 bg-red-50 text-red-700 rounded-lg text-sm border border-red-200">
+                  <div className="p-3.5 bg-red-50 text-red-700 rounded-xl text-sm border border-red-200">
                     There was an error submitting your inquiry. Please check your connection or contact us directly via WhatsApp.
                   </div>
                 )}
@@ -1344,7 +1653,7 @@ const App = () => {
                 <button
                   type="submit"
                   disabled={formStatus === 'submitting'}
-                  className="w-full py-3.5 sm:py-4 bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white rounded-xl font-bold text-base sm:text-lg transition-all shadow-md flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="w-full py-3.5 sm:py-4 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white rounded-xl font-bold text-base sm:text-lg transition-all shadow-md flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {formStatus === 'submitting' ? (
                     <span className="flex items-center">
@@ -1370,27 +1679,27 @@ const App = () => {
       </section>
 
       {/* Contact & Location Section */}
-      <section id="contact" className="py-14 sm:py-20 bg-gray-50 border-t border-gray-200">
+      <section id="contact" className="py-16 sm:py-20 bg-gray-50 border-t border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight mb-3 sm:mb-4">
               Contact &amp; Location
             </h2>
-            <div className="w-20 sm:w-24 h-1 bg-blue-700 mx-auto rounded-full mb-4 sm:mb-6"></div>
+            <div className="w-20 sm:w-24 h-1 bg-gradient-to-r from-blue-600 to-sky-400 mx-auto rounded-full mb-4 sm:mb-6"></div>
             <p className="text-base sm:text-lg text-gray-600">
               Ready to begin? Reach out directly, follow our updates, or visit our academy in Shyamnagar.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100 p-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100 p-2">
             {/* Contact Info Panel */}
             <div className="min-w-0 p-4 sm:p-8 lg:p-10 flex flex-col justify-between">
               <div>
-                <h3 className="text-xl sm:text-2xl font-bold text-blue-900 mb-5 sm:mb-7">Get In Touch</h3>
+                <h3 className="text-xl sm:text-2xl font-extrabold text-blue-950 mb-5 sm:mb-7">Get In Touch</h3>
 
                 <ul className="space-y-4 sm:space-y-6">
                   <li className="flex items-start">
-                    <div className="flex-shrink-0 bg-blue-100 p-2.5 sm:p-3 rounded-xl">
+                    <div className="flex-shrink-0 bg-blue-50 border border-blue-100 p-2.5 sm:p-3 rounded-xl">
                       <Phone className="h-5 w-5 text-blue-700" />
                     </div>
                     <div className="ml-3.5 sm:ml-4 min-w-0">
@@ -1402,7 +1711,7 @@ const App = () => {
                   </li>
 
                   <li className="flex items-start">
-                    <div className="flex-shrink-0 bg-blue-100 p-2.5 sm:p-3 rounded-xl">
+                    <div className="flex-shrink-0 bg-blue-50 border border-blue-100 p-2.5 sm:p-3 rounded-xl">
                       <MessageCircle className="h-5 w-5 text-blue-700" />
                     </div>
                     <div className="ml-3.5 sm:ml-4 min-w-0">
@@ -1419,7 +1728,7 @@ const App = () => {
                   </li>
 
                   <li className="flex items-start">
-                    <div className="flex-shrink-0 bg-blue-100 p-2.5 sm:p-3 rounded-xl">
+                    <div className="flex-shrink-0 bg-blue-50 border border-blue-100 p-2.5 sm:p-3 rounded-xl">
                       <Mail className="h-5 w-5 text-blue-700" />
                     </div>
                     <div className="ml-3.5 sm:ml-4 min-w-0">
@@ -1431,7 +1740,7 @@ const App = () => {
                   </li>
 
                   <li className="flex items-start">
-                    <div className="flex-shrink-0 bg-blue-100 p-2.5 sm:p-3 rounded-xl">
+                    <div className="flex-shrink-0 bg-blue-50 border border-blue-100 p-2.5 sm:p-3 rounded-xl">
                       <Globe className="h-5 w-5 text-blue-700" />
                     </div>
                     <div className="ml-3.5 sm:ml-4 min-w-0">
@@ -1448,7 +1757,7 @@ const App = () => {
                   </li>
 
                   <li className="flex items-start">
-                    <div className="flex-shrink-0 bg-blue-100 p-2.5 sm:p-3 rounded-xl">
+                    <div className="flex-shrink-0 bg-blue-50 border border-blue-100 p-2.5 sm:p-3 rounded-xl">
                       <MapPin className="h-5 w-5 text-blue-700" />
                     </div>
                     <div className="ml-3.5 sm:ml-4 min-w-0">
@@ -1490,7 +1799,7 @@ const App = () => {
             </div>
 
             {/* Map Panel */}
-            <div className="min-w-0 h-[280px] sm:h-[380px] lg:h-full lg:min-h-[420px] bg-gray-100 rounded-xl overflow-hidden p-1.5 sm:p-2">
+            <div className="min-w-0 h-[280px] sm:h-[380px] lg:h-full lg:min-h-[420px] bg-gray-100 rounded-2xl overflow-hidden p-1.5 sm:p-2">
               <iframe
                 src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1004.7515706930296!2d88.37474207361875!3d22.820671493656896!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39f891d334990c4f%3A0x5b9f5ce5fa945c6f!2sPi%20and%20Pixels%20-%20Subhasis%20Das!5e1!3m2!1sen!2sin!4v1793807622514!5m2!1sen!2sin"
                 width="100%"
@@ -1499,7 +1808,7 @@ const App = () => {
                 allowFullScreen=""
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                className="w-full h-full rounded-lg shadow-inner"
+                className="w-full h-full rounded-xl shadow-inner"
                 title="Pi and Pixels Location Map"
               ></iframe>
             </div>
@@ -1507,18 +1816,18 @@ const App = () => {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="bg-gray-900 pt-12 pb-24 sm:py-14 border-t border-gray-800 text-gray-300">
+      {/* Footer (cleaned single logo container) */}
+      <footer className="bg-slate-950 pt-12 pb-24 sm:py-14 border-t border-slate-800 text-gray-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10 items-start pb-8 sm:pb-10 border-b border-gray-800">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10 items-start pb-8 sm:pb-10 border-b border-slate-800">
             <div>
               <div className="flex items-center space-x-2.5 mb-3.5">
-                <div className="bg-blue-700 p-2 rounded-lg">
-                  <Code className="text-white h-5 w-5" />
+                <div className="bg-gradient-to-br from-blue-700 to-indigo-700 p-1.5 rounded-xl">
+                  <PiLogoMark className="h-6 w-6" />
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-xl font-bold text-white tracking-tight leading-none">
-                    Pi <span className="text-blue-400">&amp;</span> Pixels
+                  <span className="text-xl font-extrabold text-white tracking-tight leading-none">
+                    Pi <span className="text-sky-400">&amp;</span> Pixels
                   </span>
                   <span className="text-[10px] font-semibold text-gray-400 tracking-widest uppercase mt-1">
                     Academy of Computer Science
@@ -1531,14 +1840,14 @@ const App = () => {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-widest text-blue-400 mb-3.5">
+              <h4 className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-3.5">
                 Quick Navigation
               </h4>
               <ul className="grid grid-cols-2 gap-y-2.5 gap-x-4 text-sm">
                 <li><a href="#method" className="hover:text-white transition-colors">Methodology</a></li>
                 <li><a href="#programs" className="hover:text-white transition-colors">Courses</a></li>
-                <li><a href="#/notes" className="text-blue-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
-                <li><a href="#/practice" className="text-blue-300 hover:text-white font-semibold transition-colors">ICSE MCQs</a></li>
+                <li><a href="#/notes" className="text-sky-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
+                <li><a href="#/portal" className="text-sky-300 hover:text-white font-semibold transition-colors">Student Portal</a></li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>
                 <li>
                   <a
@@ -1559,7 +1868,7 @@ const App = () => {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-widest text-blue-400 mb-3.5">
+              <h4 className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-3.5">
                 Connect With Us
               </h4>
               <div className="flex items-center gap-3 mb-3.5">
@@ -1568,7 +1877,7 @@ const App = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Pi and Pixels Instagram"
-                  className="p-2.5 rounded-lg bg-gray-800 hover:bg-blue-700 text-gray-300 hover:text-white border border-gray-700 transition-colors"
+                  className="p-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-gray-300 hover:text-white border border-slate-800 transition-colors"
                 >
                   <InstagramIcon className="h-5 w-5" />
                 </a>
@@ -1577,7 +1886,7 @@ const App = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Pi and Pixels Facebook"
-                  className="p-2.5 rounded-lg bg-gray-800 hover:bg-blue-700 text-gray-300 hover:text-white border border-gray-700 transition-colors"
+                  className="p-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-gray-300 hover:text-white border border-slate-800 transition-colors"
                 >
                   <FacebookIcon className="h-5 w-5" />
                 </a>
@@ -1586,14 +1895,14 @@ const App = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Pi and Pixels WhatsApp"
-                  className="p-2.5 rounded-lg bg-gray-800 hover:bg-blue-700 text-gray-300 hover:text-white border border-gray-700 transition-colors"
+                  className="p-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-gray-300 hover:text-white border border-slate-800 transition-colors"
                 >
                   <MessageCircle className="h-5 w-5" />
                 </a>
                 <a
                   href="mailto:piandpixels@gmail.com"
                   aria-label="Email Pi and Pixels"
-                  className="p-2.5 rounded-lg bg-gray-800 hover:bg-blue-700 text-gray-300 hover:text-white border border-gray-700 transition-colors"
+                  className="p-2.5 rounded-xl bg-slate-900 hover:bg-blue-700 text-gray-300 hover:text-white border border-slate-800 transition-colors"
                 >
                   <Mail className="h-5 w-5" />
                 </a>
@@ -1608,20 +1917,12 @@ const App = () => {
             <p>
               &copy; {new Date().getFullYear()} Pi &amp; Pixels - Academy of Computer Science. Founded by Subhasis Das. All rights reserved.
             </p>
-            <div className="flex items-center gap-4">
-              <a
-                href="#/practice-results"
-                className="text-gray-500 hover:text-blue-400 transition-colors"
-              >
-                Practice Data
-              </a>
-              <a
-                href="#/admin"
-                className="text-gray-500 hover:text-blue-400 transition-colors"
-              >
-                Admin Portal
-              </a>
-            </div>
+            <a
+              href="#/admin"
+              className="text-gray-500 hover:text-sky-400 transition-colors"
+            >
+              Admin Portal
+            </a>
           </div>
         </div>
       </footer>
