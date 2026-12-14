@@ -15,6 +15,32 @@ import {
   Class12Board2NorSvg,
 } from './LogicGateDiagrams';
 import {
+  PythonModesAndTypesSvg,
+  PythonIndentationAndRangeSvg,
+} from './Class8PythonDiagrams';
+import {
+  HtmlDocumentTreeSvg,
+  HtmlTableSpanSvg,
+} from './Class8HtmlDiagrams';
+  import {
+  AppTypesComparisonSvg,
+  AppDevLifecycleSvg,
+} from './Class8AppDevDiagrams';
+
+import {
+  NetworkTypesScaleSvg,
+  NetworkTopologiesSvg,
+  CloudComputingModelsSvg,
+} from './Class8NetworkDiagrams';
+
+import {
+  AiThreeDomainsSvg,
+  AiProjectCycleAndRobotSvg,
+} from './Class8AiDiagrams';
+
+
+
+import {
   Encoder4to2Svg,
   Encoder8to3Svg,
   Decoder2to4Svg,
@@ -24,6 +50,13 @@ import {
   XorXnorUniversalSvg,
 } from './CombinationalDiagrams';
 
+import {
+  ConditionalFlowDiagramsSvg,
+  SwitchFallThroughSvg,
+} from './Class8ConditionalDiagrams';
+
+// Inside DIAGRAMS object:
+ 
 import {
   RmoVsCmoSvg,
   AddressDerivationSvg,
@@ -71,7 +104,17 @@ import {
   CuiVsGuiWimpSvg,
 } from './Class8OsDiagrams';
 
-
+import {
+  JavaExecutionPipelineSvg,
+  JavaDataTypesTreeSvg,
+  JavaOperatorPrecedenceSvg,
+} from './Class8JavaDiagrams';
+import {
+  FlowchartSymbolsSvg,
+  SequentialFlowchartSvg,
+  DecisionFlowchartSvg,
+  LoopFlowchartSvg,
+} from './Class8FlowchartDiagrams';
 
 const AnnArchitectureSvg = () => {
   const inputs = [
@@ -370,7 +413,14 @@ const DIAGRAMS = {
   'comb-mux-4to1': Mux4to1Svg,
   'comb-mux-8to1': Mux8to1Svg,
   'comb-xor-xnor-universal': XorXnorUniversalSvg,
-  
+  // Inside DIAGRAMS object:
+  'c8-python-modes-types': PythonModesAndTypesSvg,
+  'c8-python-indent-range': PythonIndentationAndRangeSvg,
+
+
+// Inside DIAGRAMS object:
+  'c8-app-types': AppTypesComparisonSvg,
+  'c8-app-lifecycle': AppDevLifecycleSvg,
   'arr-rmo-vs-cmo': RmoVsCmoSvg,
   'arr-derivation-geometry': AddressDerivationSvg,
   'arr-java-jagged-memory': Java2DHeapSvg,
@@ -379,7 +429,9 @@ const DIAGRAMS = {
   'oop-constructor-chaining': ConstructorChainingSvg,
   'oop-access-visibility-matrix': AccessVisibilitySvg,
   'oop-polymorphism-dispatch': PolymorphismDispatchSvg,
-
+// Inside DIAGRAMS object:
+  'c8-ai-domains': AiThreeDomainsSvg,
+  'c8-ai-cycle-robot': AiProjectCycleAndRobotSvg,
   'comp-growth-curves': BigOGrowthCurvesSvg,
   'comp-asymptotic-bounds': AsymptoticNotationsSvg,
   'comp-integral-bounds': IntegralBoundsSvg,
@@ -390,15 +442,21 @@ const DIAGRAMS = {
   'ds-circular-queue-ring': CircularQueueRingSvg,
   'ds-deque-architecture': DequeEndsSvg,
 
-
+'c8-flowchart-symbols': FlowchartSymbolsSvg,
+  'c8-flowchart-sequential': SequentialFlowchartSvg,
+  'c8-flowchart-decision': DecisionFlowchartSvg,
+  'c8-flowchart-loop': LoopFlowchartSvg,
 // Inside DIAGRAMS object:
   'll-singly-doubly-layout': SinglyDoublyLinkedListSvg,
   'll-stack-queue-layout': LinkedStackQueueSvg,
   'tree-binary-anatomy': BinaryTreeAnatomySvg,
   'tree-four-types': BinaryTreeTypesSvg,
   'tree-traversals-reconstruct': TreeTraversalsReconstructSvg,
-
-
+'c8-java-pipeline': JavaExecutionPipelineSvg,
+  'c8-java-datatypes': JavaDataTypesTreeSvg,
+  'c8-java-precedence': JavaOperatorPrecedenceSvg,
+ 'c8-java-if-ladder': ConditionalFlowDiagramsSvg,
+  'c8-java-switch-fallthrough': SwitchFallThroughSvg,
 // Inside DIAGRAMS object:
   'mock1-binary-tree': Mock1BinaryTreeSvg,
   'mock2-binary-tree': Mock2BinaryTreeSvg,
@@ -406,6 +464,17 @@ const DIAGRAMS = {
   'c8-os-layers': OsLayerArchitectureSvg,
   'c8-booting-sequence': BootingSequenceSvg,
   'c8-cui-vs-gui': CuiVsGuiWimpSvg,
+
+// Inside DIAGRAMS object:
+  'c8-net-types-scale': NetworkTypesScaleSvg,
+  'c8-net-topologies': NetworkTopologiesSvg,
+  'c8-cloud-models': CloudComputingModelsSvg,
+  
+
+// Inside DIAGRAMS object:
+  'c8-html-structure': HtmlDocumentTreeSvg,
+  'c8-html-table-span': HtmlTableSpanSvg,
+
 };
 
 const DiagramBlock = ({ diagram }) => {

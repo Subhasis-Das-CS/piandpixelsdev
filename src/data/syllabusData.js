@@ -1,9 +1,18 @@
 import { osGuiTopic } from './class8/osGui';
-
+import { spreadsheetsChartsTopic } from './class8/spreadsheetsCharts';
+import {javaFundamentalsTopic} from './class8/javaFundamentals'
+import { algorithmsFlowchartsTopic } from './class8/algorithmsFlowcharts';
 import { introOopJavaTopic } from './class9/introOopJava';
+import { javaConditionalsTopic } from './class8/javaConditionals';
 import { valuesDataTypesTopic } from './class9/valuesDataTypes';
 import { operatorsInputMathTopic } from './class9/operatorsInputMath';
 import { conditionalConstructsTopic } from './class9/conditionalConstructs';
+import { pythonProgrammingTopic } from './class8/pythonProgramming';
+import { appDevelopmentTopic } from './class8/appDevelopment';
+import { networksCloudTopic } from './class8/networksCloud';
+import { htmlWebDesignTopic } from './class8/htmlWebDesign';
+import { aiRoboticsTopic } from './class8/aiRobotics';
+
 import { iterativeConstructsTopic } from './class9/iterativeConstructs';
 import { nestedLoopsPatternsTopic } from './class9/nestedLoopsPatterns';
 import { computingEthicsTopic } from './class9/computingEthics';
@@ -43,6 +52,15 @@ export const SYLLABUS = [
     board: 'ICSE',
     topics: [
       osGuiTopic,
+      spreadsheetsChartsTopic,
+      algorithmsFlowchartsTopic,
+      operatorsInputMathTopic,
+      javaConditionalsTopic,
+      pythonProgrammingTopic,
+       appDevelopmentTopic,
+       networksCloudTopic,
+       htmlWebDesignTopic,
+       aiRoboticsTopic 
     ],
   },
   {

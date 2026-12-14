@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Code,
   BookOpen,
@@ -22,17 +22,59 @@ import MathText from '../components/MathText';
 import DiagramBlock from '../components/DiagramBlock';
 import KMapBlock from '../components/KMapBlock';
 
-const NotesPage = ({ onBackHome }) => {
-  const defaultClass = SYLLABUS.find((c) => c.topics.length > 0) || SYLLABUS[0];
-  const defaultTopic = defaultClass?.topics[0] || null;
-  const defaultSubtopic = defaultTopic?.subtopics[0] || null;
+const slugify = (text = '') =>
+  String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
-  const [selectedClassId, setSelectedClassId] = useState(defaultClass.id);
+const getSubSlug = (sub) => sub?.seo?.slug || slugify(sub?.id || sub?.title || 'lesson');
+
+const resolveSelectionFromUrl = () => {
+  const fallbackClass = SYLLABUS.find((c) => c.topics.length > 0) || SYLLABUS[0];
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  const parts = pathname.replace(/^\/+|\/+$/g, '').split('/');
+
+  // Expected clean URLs: /notes/<classId>/<subtopicSlug>/
+  if (parts[0] === 'notes' && parts[1]) {
+    const matchedClass = SYLLABUS.find((c) => c.id === parts[1]);
+    if (matchedClass) {
+      if (parts[2]) {
+        for (const t of matchedClass.topics) {
+          const matchedSub = t.subtopics.find(
+            (s) => getSubSlug(s) === parts[2] || s.id === parts[2]
+          );
+          if (matchedSub) {
+            return { cls: matchedClass, topic: t, sub: matchedSub };
+          }
+        }
+      }
+      const firstTopic = matchedClass.topics[0] || null;
+      return {
+        cls: matchedClass,
+        topic: firstTopic,
+        sub: firstTopic?.subtopics[0] || null,
+      };
+    }
+  }
+
+  const firstTopic = fallbackClass?.topics[0] || null;
+  return {
+    cls: fallbackClass,
+    topic: firstTopic,
+    sub: firstTopic?.subtopics[0] || null,
+  };
+};
+
+const NotesPage = ({ onBackHome }) => {
+  const initial = useMemo(() => resolveSelectionFromUrl(), []);
+
+  const [selectedClassId, setSelectedClassId] = useState(initial.cls.id);
   const [expandedTopics, setExpandedTopics] = useState(
-    defaultTopic ? { [defaultTopic.id]: true } : {}
+    initial.topic ? { [initial.topic.id]: true } : {}
   );
-  const [selectedTopicId, setSelectedTopicId] = useState(defaultTopic?.id || null);
-  const [selectedSubtopicId, setSelectedSubtopicId] = useState(defaultSubtopic?.id || null);
+  const [selectedTopicId, setSelectedTopicId] = useState(initial.topic?.id || null);
+  const [selectedSubtopicId, setSelectedSubtopicId] = useState(initial.sub?.id || null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [topicFilter, setTopicFilter] = useState('');
@@ -84,6 +126,54 @@ const NotesPage = ({ onBackHome }) => {
       ? flatSubtopics[currentFlatIndex + 1]
       : null;
 
+  // Sync browser URL + <title> + <meta name="description"> for live SEO & shareable links
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const targetPath = activeEntry
+      ? `/notes/${selectedClassId}/${getSubSlug(activeEntry.subtopic)}/`
+      : `/notes/${selectedClassId}/`;
+
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.replaceState({}, '', targetPath);
+    }
+
+    const pageTitle = activeEntry
+      ? activeEntry.subtopic.seo?.title ||
+        `${activeEntry.subtopic.title} — ${currentClass.label} (${currentClass.board}) | Pi & Pixels`
+      : `${currentClass.label} (${currentClass.board}) Computer Notes | Pi & Pixels`;
+
+    document.title = pageTitle;
+
+    const pageDesc = activeEntry
+      ? activeEntry.subtopic.seo?.description ||
+        `Study ${activeEntry.subtopic.title} under ${activeEntry.topicTitle} for ${currentClass.board} ${currentClass.label} with notes and solved exam questions by Subhasis Das.`
+      : `Complete ${currentClass.board} ${currentClass.label} Computer Science study notes by Subhasis Das at Pi & Pixels.`;
+
+    let metaDesc = document.querySelector('meta[name="description"]');
+    if (!metaDesc) {
+      metaDesc = document.createElement('meta');
+      metaDesc.setAttribute('name', 'description');
+      document.head.appendChild(metaDesc);
+    }
+    metaDesc.setAttribute('content', pageDesc);
+  }, [selectedClassId, activeEntry, currentClass]);
+
+  // Support browser Back / Forward buttons while navigating between notes
+  useEffect(() => {
+    const handlePopState = () => {
+      if (!window.location.pathname.startsWith('/notes')) return;
+      const next = resolveSelectionFromUrl();
+      setSelectedClassId(next.cls.id);
+      setSelectedTopicId(next.topic?.id || null);
+      setSelectedSubtopicId(next.sub?.id || null);
+      setExpandedTopics(next.topic ? { [next.topic.id]: true } : {});
+      setRevealedAnswers({});
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const handleClassChange = (cls) => {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
 
@@ -104,6 +194,13 @@ const NotesPage = ({ onBackHome }) => {
     setSelectedSubtopicId(firstSub?.id || null);
     setExpandedTopics(firstTopic ? { [firstTopic.id]: true } : {});
 
+    const nextPath = firstSub
+      ? `/notes/${cls.id}/${getSubSlug(firstSub)}/`
+      : `/notes/${cls.id}/`;
+    if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+
     // On mobile, auto-open the Chapters Drawer so all topics & subtopics are immediately visible
     if (isMobile && cls.topics.length > 0) {
       setSidebarOpen(true);
@@ -121,6 +218,16 @@ const NotesPage = ({ onBackHome }) => {
     setExpandedTopics((prev) => ({ ...prev, [topicId]: true }));
     setRevealedAnswers({});
     setSidebarOpen(false);
+
+    const matchedTopic = currentClass.topics.find((t) => t.id === topicId);
+    const matchedSub = matchedTopic?.subtopics.find((s) => s.id === subtopicId);
+    if (matchedSub && typeof window !== 'undefined') {
+      const nextPath = `/notes/${selectedClassId}/${getSubSlug(matchedSub)}/`;
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+    }
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -416,7 +523,7 @@ const NotesPage = ({ onBackHome }) => {
                   {activeEntry.subtopic.readTime && (
                     <p className="inline-flex items-center text-xs text-blue-200 mt-3">
                       <Clock className="h-3.5 w-3.5 mr-1.5" />
-                      {activeEntry.subtopic.readTime} • Pi & Pixels Notes by Subhasis Das
+                      {activeEntry.subtopic.readTime} • Pi &amp; Pixels Notes by Subhasis Das
                     </p>
                   )}
                 </div>
@@ -508,42 +615,51 @@ const NotesPage = ({ onBackHome }) => {
                       ))}
 
                       {/* Code Block + Optional Console Output */}
-                      {block.code && (
-                        <div className="rounded-xl overflow-hidden border border-gray-800 bg-gray-900 text-gray-100">
-                          <div className="flex items-center justify-between px-4 py-2 bg-gray-800 text-xs text-gray-300">
-                            <span className="font-semibold">
-                              {block.codeTitle || 'Java Code'}
-                            </span>
-                            <button
-                              onClick={() => handleCopy(block.code, `code-${bIdx}`)}
-                              className="inline-flex items-center hover:text-white transition-colors"
-                            >
-                              {copiedKey === `code-${bIdx}` ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5 mr-1 text-green-400" /> Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5 mr-1" /> Copy
-                                </>
-                              )}
-                            </button>
-                          </div>
-                          <pre className="p-4 overflow-x-auto text-sm font-mono leading-relaxed">
-                            <code>{block.code}</code>
-                          </pre>
-                          {block.output && (
-                            <div className="border-t border-gray-800 bg-black/50 px-4 py-3">
-                              <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold mb-1">
-                                Output
-                              </p>
-                              <pre className="text-sm font-mono text-green-400 whitespace-pre-wrap">
-                                {block.output}
-                              </pre>
+                      {block.code && (() => {
+                        const codeText =
+                          typeof block.code === 'string'
+                            ? block.code
+                            : block.code.content || '';
+                        const codeHeading =
+                          typeof block.code === 'object' && block.code.title
+                            ? block.code.title
+                            : block.codeTitle || 'Java Code';
+
+                        return (
+                          <div className="rounded-xl overflow-hidden border border-gray-800 bg-gray-900 text-gray-100">
+                            <div className="flex items-center justify-between px-4 py-2 bg-gray-800 text-xs text-gray-300">
+                              <span className="font-semibold">{codeHeading}</span>
+                              <button
+                                onClick={() => handleCopy(codeText, `code-${bIdx}`)}
+                                className="inline-flex items-center hover:text-white transition-colors"
+                              >
+                                {copiedKey === `code-${bIdx}` ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 mr-1 text-green-400" /> Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5 mr-1" /> Copy
+                                  </>
+                                )}
+                              </button>
                             </div>
-                          )}
-                        </div>
-                      )}
+                            <pre className="p-4 overflow-x-auto text-sm font-mono leading-relaxed">
+                              <code>{codeText}</code>
+                            </pre>
+                            {block.output && (
+                              <div className="border-t border-gray-800 bg-black/50 px-4 py-3">
+                                <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold mb-1">
+                                  Output
+                                </p>
+                                <pre className="text-sm font-mono text-green-400 whitespace-pre-wrap">
+                                  {block.output}
+                                </pre>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Callout Box (Exam Tip / Warning / Note) */}
                       {block.callout && (
@@ -576,6 +692,11 @@ const NotesPage = ({ onBackHome }) => {
                           {block.qa.map((item, qIdx) => {
                             const key = `${bIdx}-${qIdx}`;
                             const isShown = !!revealedAnswers[key];
+                            const qaCode =
+                              item.code && typeof item.code === 'object'
+                                ? item.code.content || ''
+                                : item.code;
+
                             return (
                               <div
                                 key={key}
@@ -608,9 +729,9 @@ const NotesPage = ({ onBackHome }) => {
                                     )}
                                     {item.kmap && <KMapBlock kmap={item.kmap} />}
                                     {item.diagram && <DiagramBlock diagram={item.diagram} />}
-                                    {item.code && (
+                                    {qaCode && (
                                       <pre className="p-3 rounded-lg bg-gray-900 text-gray-100 text-xs font-mono overflow-x-auto">
-                                        <code>{item.code}</code>
+                                        <code>{qaCode}</code>
                                       </pre>
                                     )}
                                   </div>
