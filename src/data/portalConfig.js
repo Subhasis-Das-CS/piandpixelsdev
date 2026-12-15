@@ -1,5 +1,6 @@
 import { PRACTICE_TOPICS as CLASS10_TOPICS } from './class10PracticeMcqs';
-
+import { CLASS8_PRACTICE_TOPICS } from './mcqs/class8';
+import { CLASS12_PRACTICE_TOPICS } from './mcqs/class12/index.js';
 export const ADMIN_EMAIL = 'piandpixels@gmail.com';
 
 export const PORTAL_CLASSES = [
@@ -36,10 +37,10 @@ export const getAvatarById = (id) =>
 // Add Class 8, 9, 11, 12 MCQ banks here as we create them!
 export const MCQ_BANKS_BY_CLASS = {
   'class-10': CLASS10_TOPICS,
-  'class-8': [],
+  'class-8': CLASS8_PRACTICE_TOPICS,
   'class-9': [],
   'class-11': [],
-  'class-12': [],
+  'class-12': CLASS12_PRACTICE_TOPICS,
   degree: [],
 };
 

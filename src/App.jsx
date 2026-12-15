@@ -40,15 +40,15 @@ const getPageFromHash = () => {
   const path = window.location.pathname.toLowerCase();
 
   if (hash.startsWith('#/practice-results')) return 'practice-results';
+  if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
   if (
     hash.startsWith('#/portal') ||
     path.startsWith('/portal') ||
     hash.startsWith('#/practice') ||
-    path.includes('practice')
+    path.startsWith('/practice')
   ) {
     return 'portal';
   }
-  if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
   if (hash.startsWith('#/admin')) return 'admin';
   return 'home';
 };
@@ -83,7 +83,7 @@ const FacebookIcon = ({ className = 'h-5 w-5' }) => (
 );
 
 /* ============================================================================
-   1. DYNAMIC ASYMMETRIC CANVAS BACKDROP FOR DARK HERO
+1. DYNAMIC ASYMMETRIC CANVAS BACKDROP FOR DARK HERO
    (Auto-pauses when scrolled offscreen for zero wasted CPU)
    ============================================================================ */
 const HERO_GLYPHS = [
@@ -357,7 +357,7 @@ const HeroMathCanvas = () => {
 };
 
 /* ============================================================================
-   2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
+2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
    (Non-repeating per-section compositions with staggered gentle float)
    ============================================================================ */
 const ORGANIC_VARIANTS = {
@@ -475,7 +475,7 @@ const OrganicMathBackdrop = ({ variant = 'method' }) => {
 };
 
 /* ============================================================================
-   3. ANIMATED STUDY HUB BANNER BACKDROP
+3. ANIMATED STUDY HUB BANNER BACKDROP
    ============================================================================ */
 const BannerMathBackdrop = () => (
   <svg
@@ -572,6 +572,14 @@ const App = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (currentPage === 'home') {
+      document.title = isSchoolPage
+        ? 'ICSE & ISC Computer Admission — Subhasis Sir, Pi & Pixels'
+        : 'Pi & Pixels — ICSE Computer Science by Subhasis Sir';
+    }
+  }, [currentPage, isSchoolPage]);
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   // Regular homepage: WelcomeModal once per session
@@ -653,7 +661,7 @@ const App = () => {
   };
 
   const handleBackHome = () => {
-    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().includes('practice')) {
+    if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/practice')) {
       window.location.href = '/';
       return;
     }
@@ -997,7 +1005,7 @@ const App = () => {
                 <span>Explore. Understand. Create.</span>
                 <span className="hidden sm:inline text-sky-400">•</span>
                 <span className="text-sm sm:text-base font-medium italic text-sky-300">
-                  By Subhasis Sir.
+                  ICSE, ISC &amp; CBSE Computer Science by Subhasis Sir (Subhasis Das).
                 </span>
               </div>
 

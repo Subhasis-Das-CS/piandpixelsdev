@@ -3,7 +3,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PiLoader from '../components/portal/PiLoader';
-import PiLogoMark from "../components/PiLogoMark";
+import PiLogoMark from '../components/PiLogoMark';
 import {
   ADMIN_EMAIL,
   PORTAL_CLASSES,
@@ -22,7 +22,7 @@ import PortalContentHub from '../components/portal/PortalContentHub';
 import PortalAdminCenter from '../components/portal/PortalAdminCenter';
 import NotesPage from './NotesPage';
 import {
-  Code,
+  Eye,
   LayoutDashboard,
   CheckSquare,
   FileSpreadsheet,
@@ -43,6 +43,7 @@ import {
 const PortalPage = ({ onBackHome }) => {
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [adminPreviewClassId, setAdminPreviewClassId] = useState(null);
 
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -123,9 +124,23 @@ const PortalPage = ({ onBackHome }) => {
     };
   }, [authUser]);
 
+  const isAdmin = authUser?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+  const effectiveClassId =
+    isAdmin && adminPreviewClassId ? adminPreviewClassId : profile?.classId;
+
+  const isPreviewingOtherClass = Boolean(
+    isAdmin && adminPreviewClassId && profile && adminPreviewClassId !== profile.classId
+  );
+
+  const effectiveProfile = useMemo(
+    () => (profile ? { ...profile, classId: effectiveClassId } : null),
+    [profile, effectiveClassId]
+  );
+
   const classTopics = useMemo(
-    () => (profile ? getTopicsForClass(profile.classId) : []),
-    [profile]
+    () => (effectiveClassId ? getTopicsForClass(effectiveClassId) : []),
+    [effectiveClassId]
   );
 
   const metrics = useMemo(
@@ -136,7 +151,7 @@ const PortalPage = ({ onBackHome }) => {
   // Debounced cloud sync to practice_progress/{uid} & public_profiles/{uid}
   const scheduleCloudSync = (nextAnswers, nextBookmarks, nextLogs, overrideProfile = null) => {
     const prof = overrideProfile || profile;
-    if (!authUser || !prof || !db) return;
+    if (!authUser || !prof || !db || isPreviewingOtherClass) return;
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
 
     syncTimerRef.current = setTimeout(async () => {
@@ -240,6 +255,9 @@ const PortalPage = ({ onBackHome }) => {
     ]);
 
     setProfile(updatedProfile);
+    if (updates.classId) {
+      setAdminPreviewClassId(null);
+    }
   };
 
   const handleSelectAnswer = (question, optionIdx, topicTitle) => {
@@ -285,13 +303,14 @@ const PortalPage = ({ onBackHome }) => {
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setAdminPreviewClassId(null);
     setProfile(null);
     setAnswers({});
     setBookmarks({});
     setActivityLog([]);
   };
 
- if (!authReady || profileLoading) {
+  if (!authReady || profileLoading) {
     return (
       <PiLoader
         message={
@@ -322,9 +341,9 @@ const PortalPage = ({ onBackHome }) => {
     return <NotesPage onBackHome={() => setActiveTab('dashboard')} />;
   }
 
-  const isAdmin = authUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
   const avatar = getAvatarById(profile.avatarId);
-  const classLabel = PORTAL_CLASSES.find((c) => c.id === profile.classId)?.label || profile.classId;
+  const classLabel =
+    PORTAL_CLASSES.find((c) => c.id === effectiveClassId)?.label || effectiveClassId;
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -356,10 +375,8 @@ const PortalPage = ({ onBackHome }) => {
       >
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="bg-blue-600 p-1.5 rounded-lg">
             <div className="bg-blue-600 p-1.5 rounded-lg shadow-sm">
-  <PiLogoMark className="h-6 w-6" />
-</div>
+              <PiLogoMark className="h-6 w-6" />
             </div>
             <div>
               <p className="font-extrabold text-sm leading-none">Pi &amp; Pixels</p>
@@ -448,43 +465,82 @@ const PortalPage = ({ onBackHome }) => {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
         <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3 print:hidden">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-gray-100 text-gray-700"
+              className="lg:hidden p-2 rounded-lg bg-gray-100 text-gray-700 shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div>
-              <h1 className="text-base sm:text-lg font-extrabold text-blue-900 leading-tight">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-blue-900 leading-tight truncate">
                 {navItems.find((n) => n.id === activeTab)?.label || 'Student Portal'}
               </h1>
-              <p className="text-[11px] text-gray-500 font-medium">
-                {classLabel} ({profile.board}) • Free Access
+              <p className="text-[11px] text-gray-500 font-medium truncate">
+                {classLabel} ({profile.board}) • {isPreviewingOtherClass ? 'Admin Preview' : 'Free Access'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isAdmin && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200">
+                <Eye className="h-3.5 w-3.5 text-indigo-700 shrink-0" />
+                <select
+                  value={effectiveClassId || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAdminPreviewClassId(val === profile.classId ? null : val);
+                    setPracticeStartMode('topics');
+                  }}
+                  aria-label="Preview portal as class"
+                  className="bg-transparent text-xs font-extrabold text-indigo-900 outline-none cursor-pointer pr-1"
+                >
+                  {PORTAL_CLASSES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      View: {c.label}
+                      {c.id === profile.classId ? ' (Mine)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">
               <Flame className="h-3.5 w-3.5 text-amber-500" /> {profile.streak || 1}d
             </span>
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-xs font-extrabold transition-colors"
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-xs font-extrabold transition-colors"
             >
               <Trophy className="h-3.5 w-3.5 text-blue-600" /> Lv.{metrics.levelInfo.level} ({metrics.xp} XP)
             </button>
           </div>
         </header>
 
+        {/* Admin Preview Mode Banner */}
+        {isPreviewingOtherClass && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 font-semibold print:hidden">
+            <span>
+              Admin Preview Mode: Viewing portal as <strong>{classLabel}</strong> (test clicks will not overwrite your cloud profile).
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdminPreviewClassId(null)}
+              className="px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-bold transition-colors"
+            >
+              Exit Preview
+            </button>
+          </div>
+        )}
+
         {/* Active View Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && (
             <PortalDashboard
-              profile={profile}
+              profile={effectiveProfile}
               classLabel={classLabel}
               metrics={metrics}
               activityLog={activityLog}
@@ -503,7 +559,7 @@ const PortalPage = ({ onBackHome }) => {
 
           {activeTab === 'practice' && (
             <PortalPracticeArena
-              key={practiceStartMode}
+              key={`${effectiveClassId}-${practiceStartMode}`}
               classLabel={classLabel}
               topics={classTopics}
               answers={answers}
@@ -524,14 +580,14 @@ const PortalPage = ({ onBackHome }) => {
           {activeTab === 'tests' && (
             <PortalDigitalTests
               user={authUser}
-              profile={profile}
+              profile={effectiveProfile}
               classLabel={classLabel}
             />
           )}
 
           {activeTab === 'content' && (
             <PortalContentHub
-              classId={profile.classId}
+              classId={effectiveClassId}
               classLabel={classLabel}
             />
           )}
@@ -539,7 +595,7 @@ const PortalPage = ({ onBackHome }) => {
           {activeTab === 'community' && (
             <PortalCommunity
               currentUid={authUser.uid}
-              currentClassId={profile.classId}
+              currentClassId={effectiveClassId}
             />
           )}
 
@@ -554,7 +610,7 @@ const PortalPage = ({ onBackHome }) => {
           {activeTab === 'support' && (
             <PortalSupportDesk
               user={authUser}
-              profile={profile}
+              profile={effectiveProfile}
               classLabel={classLabel}
               prefillQuestion={reportedQuestion}
               onClearPrefill={() => setReportedQuestion(null)}

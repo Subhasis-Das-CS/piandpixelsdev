@@ -14,6 +14,8 @@ const escapeHtml = (str = '') =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+const safeJsonLd = (obj) => JSON.stringify(obj).replace(/<\//g, '<\\/');
+
 const slugify = (text = '') =>
   String(text)
     .toLowerCase()
@@ -34,10 +36,10 @@ const getCodeTitle = (block) => {
 
 // Render semantic, crawlable HTML for Googlebot (replaced cleanly when React mounts)
 const renderSubtopicHtml = (cls, topic, subtopic, canonicalUrl) => {
-  const h1 = subtopic.seo?.h1 || `${subtopic.title} — ${cls.label} (${cls.board}) | Pi & Pixels`;
+  const h1 = subtopic.seo?.h1 || `${subtopic.title} — ${cls.board} ${cls.label} Computer Science`;
   const introDesc =
     subtopic.seo?.description ||
-    `Complete ${cls.label} (${cls.board}) notes on ${topic.title}: ${subtopic.title} by Subhasis Das at Pi & Pixels.`;
+    `Complete ${cls.board} ${cls.label} Computer Science notes on ${topic.title}: ${subtopic.title} by Subhasis Sir (Subhasis Das) at Pi & Pixels.`;
 
   const blocksHtml = (subtopic.blocks || [])
     .map((block) => {
@@ -133,8 +135,8 @@ const renderClassIndexHtml = (cls) => {
   return `
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
       <nav><a href="/">Home</a> &rsaquo; <a href="/notes/">Study Hub</a> &rsaquo; <span>${escapeHtml(cls.label)}</span></nav>
-      <h1>${escapeHtml(cls.label)} (${escapeHtml(cls.board)}) Computer Science Notes — Pi &amp; Pixels</h1>
-      <p>Complete chapter-wise ${escapeHtml(cls.board)} ${escapeHtml(cls.label)} study notes, diagrams, programs, and solved questions by Subhasis Das.</p>
+      <h1>${escapeHtml(cls.board)} ${escapeHtml(cls.label)} Computer Science Notes — Subhasis Sir (Pi &amp; Pixels)</h1>
+      <p>Complete chapter-wise ${escapeHtml(cls.board)} ${escapeHtml(cls.label)} Computer Science notes, diagrams, Java &amp; Python programs, and solved board questions by Subhasis Sir (Subhasis Das).</p>
       ${topicsHtml}
     </main>
   `.trim();
@@ -158,44 +160,88 @@ const renderNotesHubHtml = (syllabus) => {
   return `
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
       <nav><a href="/">Home</a> &rsaquo; <span>Study Hub</span></nav>
-      <h1>Pi &amp; Pixels Study Hub — ICSE &amp; ISC Computer Science Notes (Classes 8–12)</h1>
-      <p>Free structured study notes, SVG diagrams, solved Java &amp; Python programs, and exam MCQs by Subhasis Das.</p>
+      <h1>Pi &amp; Pixels Study Hub — ICSE &amp; ISC Computer Science Notes by Subhasis Sir</h1>
+      <p>Free structured ICSE &amp; ISC Computer Science notes (Classes 8–12), SVG logic diagrams, solved Java &amp; Python programs, and exam practice curated by Subhasis Das (Subhasis Sir).</p>
       ${classBlocks}
     </main>
   `.trim();
 };
 
-const injectSeoIntoTemplate = (template, { title, description, keywords, canonicalUrl, jsonLd, bodyHtml }) => {
+const renderHomeFallbackHtml = (syllabus) => {
+  const classLinks = syllabus
+    .filter((c) => c.topics?.length > 0)
+    .map(
+      (cls) =>
+        `<li><a href="/notes/${cls.id}/">${escapeHtml(cls.board)} ${escapeHtml(cls.label)} Computer Science Notes</a></li>`
+    )
+    .join('');
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <h1>Pi &amp; Pixels — ICSE, ISC &amp; CBSE Computer Science Coaching by Subhasis Sir (Subhasis Das)</h1>
+      <p>Pi &amp; Pixels is an Academy of Computer Science in Shyamnagar, West Bengal guided by Subhasis Das (Subhasis Sir). Structured courses for ICSE &amp; ISC (Classes VI–XII), CBSE (Classes IX–XII), B.Tech, BCA, MCA, B.Sc CS, Artificial Intelligence, and Data Science.</p>
+      <p>Proven ICSE Computer Applications excellence with multiple 100/100 scores and 91+ batch averages (91.08 in 2026, 92.26 in 2025).</p>
+      <section>
+        <h2>Free Study Hub &amp; Resources</h2>
+        <ul>
+          <li><a href="/notes/">ICSE &amp; ISC Computer Science Study Hub (Classes 8–12)</a></li>
+          ${classLinks}
+          <li><a href="/school.html">School Batch Admissions &amp; Inquiry</a></li>
+        </ul>
+      </section>
+    </main>
+  `.trim();
+};
+
+const renderSchoolFallbackHtml = () =>
+  `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <h1>ICSE, ISC &amp; CBSE Computer Science Admissions — Subhasis Sir (Pi &amp; Pixels)</h1>
+      <p>Admissions open for upcoming ICSE, ISC, and CBSE Computer Science batches guided by Subhasis Das (Subhasis Sir) at Pi &amp; Pixels, Shyamnagar, West Bengal.</p>
+      <p>Includes chapter-wise study notes, Java &amp; Python dry-run mastery, interactive MCQ practice, and timed digital tests.</p>
+      <nav>
+        <a href="/">Pi &amp; Pixels Home</a> |
+        <a href="/notes/">Free ICSE &amp; ISC Study Notes</a>
+      </nav>
+    </main>
+  `.trim();
+
+const injectSeoIntoTemplate = (
+  template,
+  { title, description, keywords, canonicalUrl, ogType = 'article', jsonLd, bodyHtml }
+) => {
   // Normalize any relative ./assets/ paths so nested /notes/.../ folders always resolve cleanly
   let html = template
     .replace(/(src|href)="\.\/assets\//g, '$1="/assets/')
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
 
-  // Remove existing description/canonical if present to avoid duplicates
+  // Strip homepage meta, OG, Twitter, canonical, and JSON-LD tags so subpages never inherit duplicates
   html = html
-    .replace(/<meta\s+name="description"[^>]*>\s*/gi, '')
-    .replace(/<meta\s+name="keywords"[^>]*>\s*/gi, '')
-    .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '');
+    .replace(/<meta\s+name="(?:description|keywords)"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+property="og:[^"]+"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+name="twitter:[^"]+"[^>]*>\s*/gi, '')
+    .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '')
+    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '');
 
   const metaTags = [
     `<meta name="description" content="${escapeHtml(description)}" />`,
     keywords?.length ? `<meta name="keywords" content="${escapeHtml(keywords.join(', '))}" />` : '',
     `<link rel="canonical" href="${canonicalUrl}" />`,
-    `<meta property="og:type" content="article" />`,
-    `<meta property="og:site_name" content="Pi & Pixels — Academy of Computer Science" />`,
+    `<meta property="og:type" content="${ogType}" />`,
+    `<meta property="og:site_name" content="Pi & Pixels" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
     `<meta property="og:url" content="${canonicalUrl}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
-    jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : '',
+    jsonLd ? `<script type="application/ld+json">${safeJsonLd(jsonLd)}</script>` : '',
   ]
     .filter(Boolean)
     .join('\n    ');
 
   html = html.replace('</head>', `    ${metaTags}\n  </head>`);
-  html = html.replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
+  html = html.replace(/<div id="root">\s*<\/div>/i, `<div id="root">${bodyHtml}</div>`);
   return html;
 };
 
@@ -229,28 +275,43 @@ async function run() {
     { loc: `${SITE_URL}/notes/`, priority: '0.9', changefreq: 'weekly' },
   ];
 
-  // Check if standalone practice.html or school.html exist in dist/
-  for (const extra of ['practice.html', 'school.html']) {
-    try {
-      await fs.access(path.join(DIST_DIR, extra));
-      sitemapUrls.push({ loc: `${SITE_URL}/${extra}`, priority: '0.8', changefreq: 'weekly' });
-    } catch {
-      // Optional file not present
-    }
+  // Include standalone public landing page (school.html) and inject crawlable fallback HTML
+  const schoolPath = path.join(DIST_DIR, 'school.html');
+  try {
+    await fs.access(schoolPath);
+    const schoolRaw = await fs.readFile(schoolPath, 'utf8');
+    const updatedSchoolHtml = schoolRaw.replace(
+      /<div id="root">\s*<\/div>/i,
+      `<div id="root">${renderSchoolFallbackHtml()}</div>`
+    );
+    await fs.writeFile(schoolPath, updatedSchoolHtml, 'utf8');
+    sitemapUrls.push({ loc: `${SITE_URL}/school.html`, priority: '0.85', changefreq: 'weekly' });
+  } catch {
+    // school.html not present in dist/
   }
 
   // 1. Generate /notes/index.html
   const hubCanonical = `${SITE_URL}/notes/`;
   const hubHtml = injectSeoIntoTemplate(template, {
-    title: 'ICSE & ISC Computer Science Study Notes (Classes 8–12) | Pi & Pixels',
+    title: 'ICSE & ISC Computer Science Notes — Subhasis Sir | Pi & Pixels',
     description:
-      'Free chapter-wise ICSE & ISC Computer Studies, Computer Applications (Java/Python), and Computer Science notes with diagrams and solved questions by Subhasis Das.',
-    keywords: ['ICSE Computer Applications notes', 'ISC Computer Science notes', 'Pi and Pixels', 'Subhasis Das'],
+      'Free chapter-wise ICSE & ISC Computer Science, Java, and Python notes (Classes 8–12) with diagrams and solved questions by Subhasis Sir (Subhasis Das).',
+    keywords: [
+      'ICSE Computer Science notes',
+      'ISC Computer Science notes',
+      'Subhasis Sir Computer Science',
+      'Subhasis Sir Computer',
+      'Subhasis Das',
+      'Pi & Pixels',
+    ],
     canonicalUrl: hubCanonical,
+    ogType: 'website',
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
-      name: 'Pi & Pixels Study Hub',
+      name: 'Pi & Pixels Study Hub — ICSE & ISC Computer Science Notes',
+      description:
+        'Free chapter-wise ICSE & ISC Computer Science study notes for Classes 8–12 by Subhasis Sir (Subhasis Das).',
       url: hubCanonical,
     },
     bodyHtml: renderNotesHubHtml(SYLLABUS),
@@ -265,20 +326,29 @@ async function run() {
 
     const classRel = path.join('notes', cls.id);
     const classCanonical = `${SITE_URL}/notes/${cls.id}/`;
+    const classDescription = `Complete ${cls.board} ${cls.label} Computer Science syllabus notes, diagrams, Java/Python programs, and practice questions by Subhasis Sir (Subhasis Das) at Pi & Pixels.`;
+
     const classHtml = injectSeoIntoTemplate(template, {
-      title: `${cls.label} (${cls.board}) Computer Notes & Solved Questions | Pi & Pixels`,
-      description: `Complete ${cls.board} ${cls.label} syllabus notes, diagrams, Java/Python programs, and practice MCQs curated by Subhasis Das.`,
+      title: `${cls.board} ${cls.label} Computer Science Notes — Pi & Pixels`,
+      description: classDescription,
       keywords: [
+        `${cls.board} ${cls.label} Computer Science`,
         `${cls.board} ${cls.label} Computer`,
-        `${cls.label} ${cls.board} Notes`,
+        `Subhasis Sir ${cls.board} ${cls.label}`,
         ...cls.topics.map((t) => t.title),
       ],
       canonicalUrl: classCanonical,
+      ogType: 'website',
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'Course',
-        name: `${cls.label} (${cls.board}) Computer Science`,
-        provider: { '@type': 'Organization', name: 'Pi & Pixels', sameAs: SITE_URL },
+        name: `${cls.board} ${cls.label} Computer Science`,
+        description: classDescription,
+        provider: {
+          '@type': 'EducationalOrganization',
+          name: 'Pi & Pixels',
+          sameAs: SITE_URL,
+        },
       },
       bodyHtml: renderClassIndexHtml(cls),
     });
@@ -295,15 +365,16 @@ async function run() {
 
         const title =
           sub.seo?.title ||
-          `${sub.title} — ${topic.title} (${cls.board} ${cls.label}) | Pi & Pixels`;
+          `${sub.title} — ${cls.board} ${cls.label} CS | Pi & Pixels`;
         const description =
           sub.seo?.description ||
           topic.seo?.description ||
-          `Study ${sub.title} under ${topic.title} for ${cls.board} ${cls.label} with clear notes, examples, and solved exam questions by Subhasis Das.`;
+          `Study ${sub.title} (${topic.title}) for ${cls.board} ${cls.label} Computer Science with clear notes, code examples & solved questions by Subhasis Sir (Subhasis Das).`;
         const keywords = [
           ...(sub.seo?.keywords || []),
           ...(topic.seo?.keywords || []),
-          `${cls.board} ${cls.label}`,
+          `${cls.board} ${cls.label} Computer Science`,
+          'Subhasis Sir',
           'Pi & Pixels',
         ];
 
@@ -315,8 +386,16 @@ async function run() {
             description,
             url: subCanonical,
             educationalLevel: `${cls.board} ${cls.label}`,
-            author: { '@type': 'Person', name: 'Subhasis Das' },
-            publisher: { '@type': 'Organization', name: 'Pi & Pixels', url: SITE_URL },
+            author: {
+              '@type': 'Person',
+              name: 'Subhasis Das',
+              alternateName: 'Subhasis Sir',
+            },
+            publisher: {
+              '@type': 'EducationalOrganization',
+              name: 'Pi & Pixels',
+              url: SITE_URL,
+            },
           },
           {
             '@context': 'https://schema.org',
@@ -335,6 +414,7 @@ async function run() {
           description,
           keywords: [...new Set(keywords)],
           canonicalUrl: subCanonical,
+          ogType: 'article',
           jsonLd,
           bodyHtml: renderSubtopicHtml(cls, topic, sub, subCanonical),
         });
@@ -346,7 +426,14 @@ async function run() {
     }
   }
 
-  // 3. Write dist/sitemap.xml
+  // 3. Inject crawlable semantic fallback HTML into dist/index.html (replaced instantly when React mounts)
+  const updatedHomeHtml = template.replace(
+    /<div id="root">\s*<\/div>/i,
+    `<div id="root">${renderHomeFallbackHtml(SYLLABUS)}</div>`
+  );
+  await fs.writeFile(templatePath, updatedHomeHtml, 'utf8');
+
+  // 4. Write dist/sitemap.xml
   const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemapUrls
@@ -363,7 +450,7 @@ ${sitemapUrls
 `;
 
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
-  console.log(`✅ SEO build complete: generated ${generatedCount} static HTML pages + sitemap.xml (${sitemapUrls.length} URLs).`);
+  console.log(`✅ SEO build complete: generated ${generatedCount} static HTML pages + homepage/school fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`);
 }
 
 run().catch((err) => {
