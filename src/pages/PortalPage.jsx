@@ -20,6 +20,9 @@ import PortalSupportDesk from '../components/portal/PortalSupportDesk';
 import PortalDigitalTests from '../components/portal/PortalDigitalTests';
 import PortalContentHub from '../components/portal/PortalContentHub';
 import PortalAdminCenter from '../components/portal/PortalAdminCenter';
+import PortalNotificationsBell from '../components/portal/PortalNotificationsBell';
+import PortalNotificationBanner from '../components/portal/PortalNotificationBanner';
+import { usePortalNotifications } from '../components/portal/usePortalNotifications';
 import NotesPage from './NotesPage';
 import {
   Eye,
@@ -147,6 +150,29 @@ const PortalPage = ({ onBackHome }) => {
     () => computeStudentMetrics(classTopics, answers, profile?.streak || 1),
     [classTopics, answers, profile?.streak]
   );
+
+  // Real-time Student Notifications (syncs with Admin Preview Class & respects read state)
+  const {
+    notifications,
+    unreadCount,
+    isRead: isNotifRead,
+    markAsRead: markNotifRead,
+    markAllAsRead: markAllNotifsRead,
+    topBannerNotice,
+    dismissBanner,
+  } = usePortalNotifications({
+    userId: authUser?.uid || null,
+    classId: effectiveClassId || null,
+    enabled: Boolean(authUser && profile),
+    isPreviewMode: isPreviewingOtherClass,
+  });
+
+  const handleNotificationNavigate = (targetTab) => {
+    if (!targetTab) return;
+    if (targetTab === 'practice') setPracticeStartMode('topics');
+    setActiveTab(targetTab);
+    setSidebarOpen(false);
+  };
 
   // Debounced cloud sync to practice_progress/{uid} & public_profiles/{uid}
   const scheduleCloudSync = (nextAnswers, nextBookmarks, nextLogs, overrideProfile = null) => {
@@ -464,7 +490,7 @@ const PortalPage = ({ onBackHome }) => {
       {/* Main Right Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3 print:hidden">
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -507,6 +533,17 @@ const PortalPage = ({ onBackHome }) => {
               </div>
             )}
 
+            {/* Live Student Notification Bell */}
+            <PortalNotificationsBell
+              notifications={notifications}
+              unreadCount={unreadCount}
+              isRead={isNotifRead}
+              onMarkRead={markNotifRead}
+              onMarkAllRead={markAllNotifsRead}
+              onActionNavigate={handleNotificationNavigate}
+              isPreviewMode={isPreviewingOtherClass}
+            />
+
             <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">
               <Flame className="h-3.5 w-3.5 text-amber-500" /> {profile.streak || 1}d
             </span>
@@ -534,6 +571,16 @@ const PortalPage = ({ onBackHome }) => {
               Exit Preview
             </button>
           </div>
+        )}
+
+        {/* Unread Urgent / Pinned Notice Spotlight Banner */}
+        {activeTab !== 'admin' && (
+          <PortalNotificationBanner
+            notice={topBannerNotice}
+            onActionNavigate={handleNotificationNavigate}
+            onMarkRead={markNotifRead}
+            onDismiss={dismissBanner}
+          />
         )}
 
         {/* Active View Body */}
@@ -587,8 +634,13 @@ const PortalPage = ({ onBackHome }) => {
 
           {activeTab === 'content' && (
             <PortalContentHub
+              key={effectiveClassId}
               classId={effectiveClassId}
               classLabel={classLabel}
+              user={authUser}
+              profile={effectiveProfile}
+              isAdmin={isAdmin}
+              isPreviewMode={isPreviewingOtherClass}
             />
           )}
 
