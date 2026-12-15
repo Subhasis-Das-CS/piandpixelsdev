@@ -32,6 +32,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   Sparkles,
+  Lock,
 } from 'lucide-react';
 
 const getPageFromHash = () => {
@@ -41,6 +42,7 @@ const getPageFromHash = () => {
 
   if (hash.startsWith('#/practice-results')) return 'practice-results';
   if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
+  if (hash.startsWith('#/logic-lab') || path.startsWith('/logic-lab')) return 'logic-lab';
   if (
     hash.startsWith('#/portal') ||
     path.startsWith('/portal') ||
@@ -137,7 +139,7 @@ const HeroMathCanvas = () => {
     // Asymmetric depth-layered drifting glyphs
     const glyphCount = isMobile ? 10 : 20;
     const glyphs = Array.from({ length: glyphCount }, (_, idx) => {
-      const depth = 0.5 + Math.random() * 0.9; // parallax layer
+      const depth = 0.5 + Math.random() * 0.9;
       return {
         text: HERO_GLYPHS[idx % HERO_GLYPHS.length],
         x: Math.random() * width,
@@ -222,7 +224,7 @@ const HeroMathCanvas = () => {
       ctx.fillStyle = glow2;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Asymmetric Harmonic Curves (slanted + phase-drifting)
+      // 2. Asymmetric Harmonic Curves
       const drawHarmonic = (baseYRatio, slope, amp1, amp2, freq, speed, color, dash = []) => {
         ctx.save();
         ctx.setLineDash(dash);
@@ -247,7 +249,7 @@ const HeroMathCanvas = () => {
       drawHarmonic(0.76, 110, 26, 14, 0.0054, -0.95, 'rgba(129, 140, 248, 0.18)', [7, 7]);
       drawHarmonic(0.55, -40, 18, 10, 0.003, 0.65, 'rgba(96, 165, 250, 0.12)', [2, 8]);
 
-      // 3. Off-center rotating orbital geometry (asymmetric sizes & positions)
+      // 3. Off-center rotating orbital geometry
       const drawOrbit = (cx, cy, r, angle, strokeColor, pixelColor) => {
         ctx.save();
         ctx.translate(cx, cy);
@@ -358,7 +360,6 @@ const HeroMathCanvas = () => {
 
 /* ============================================================================
 2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
-   (Non-repeating per-section compositions with staggered gentle float)
    ============================================================================ */
 const ORGANIC_VARIANTS = {
   method: {
@@ -412,11 +413,9 @@ const OrganicMathBackdrop = ({ variant = 'method' }) => {
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0" aria-hidden="true">
-      {/* Soft asymmetric ambient color fields */}
       <div className={`absolute w-80 h-80 sm:w-[28rem] sm:h-[28rem] rounded-full blur-3xl ${cfg.blobA}`} />
       <div className={`absolute w-72 h-72 sm:w-[26rem] sm:h-[26rem] rounded-full blur-3xl ${cfg.blobB}`} />
 
-      {/* Masked faint dot field (fades organically instead of tiling rigidly) */}
       <div
         className="absolute inset-0 opacity-45"
         style={{
@@ -427,7 +426,6 @@ const OrganicMathBackdrop = ({ variant = 'method' }) => {
         }}
       />
 
-      {/* Single non-repeating flowing parametric curve + subtle off-center arc */}
       <svg
         viewBox="0 0 1440 360"
         preserveAspectRatio="none"
@@ -454,7 +452,6 @@ const OrganicMathBackdrop = ({ variant = 'method' }) => {
         />
       </svg>
 
-      {/* Asymmetrically placed gently floating glyphs */}
       {cfg.glyphs.map((g, idx) => (
         <span
           key={idx}
@@ -515,10 +512,97 @@ const BannerMathBackdrop = () => (
       <text x="4%" y="88%" fontSize="22" opacity="0.16">2ⁿ − 1</text>
     </g>
 
-    {/* Asymmetric floating pixels */}
     <rect x="78%" y="32%" width="7" height="7" rx="1.5" fill="#38bdf8" opacity="0.32" />
     <rect x="80%" y="35%" width="5" height="5" rx="1" fill="#93c5fd" opacity="0.22" />
     <rect x="14%" y="18%" width="6" height="6" rx="1.5" fill="#38bdf8" opacity="0.25" />
+  </svg>
+);
+
+/* ============================================================================
+4. MINI HALF-ADDER CIRCUIT PREVIEW SVG FOR LOGIC LAB PRODUCT SHOWCASE
+   ============================================================================ */
+const LogicLabPreviewSvg = () => (
+  <svg
+    viewBox="0 0 460 220"
+    className="w-full h-auto select-none"
+    role="img"
+    aria-label="Preview of Pi and Pixels Logic Gate Lab simulating a Half Adder circuit"
+  >
+    <defs>
+      <pattern id="preview-lab-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="#1e293b" />
+      </pattern>
+    </defs>
+
+    <rect width="460" height="220" rx="14" fill="#090f1e" />
+    <rect width="460" height="220" rx="14" fill="url(#preview-lab-dots)" />
+
+    {/* Wires: A=1 (glowing emerald), B=0 (muted slate) */}
+    <path d="M 90 62 C 135 62, 145 54, 185 54" fill="none" stroke="#10b981" strokeWidth="2.8" />
+    <path d="M 90 62 C 130 62, 135 142, 185 142" fill="none" stroke="#10b981" strokeWidth="2.4" opacity="0.85" />
+    <path d="M 90 156 C 135 156, 140 82, 185 82" fill="none" stroke="#64748b" strokeWidth="2.4" />
+    <path d="M 90 156 C 135 156, 145 168, 185 168" fill="none" stroke="#64748b" strokeWidth="2.4" />
+
+    {/* Output wires */}
+    <path d="M 284 68 C 315 68, 325 68, 355 68" fill="none" stroke="#34d399" strokeWidth="7" opacity="0.22" />
+    <path d="M 284 68 C 315 68, 325 68, 355 68" fill="none" stroke="#10b981" strokeWidth="3" />
+    <path d="M 280 155 C 315 155, 325 155, 355 155" fill="none" stroke="#64748b" strokeWidth="2.6" />
+
+    {/* Input A = 1 */}
+    <g transform="translate(20, 42)">
+      <rect width="68" height="40" rx="10" fill="#059669" stroke="#34d399" strokeWidth="1.6" />
+      <text x="20" y="25" textAnchor="middle" fontSize="13" fontWeight="900" fill="#ffffff" fontFamily="monospace">A</text>
+      <rect x="36" y="8" width="24" height="24" rx="6" fill="#d1fae5" />
+      <text x="48" y="25" textAnchor="middle" fontSize="13" fontWeight="900" fill="#065f46" fontFamily="monospace">1</text>
+      <circle cx="70" cy="20" r="4.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
+    </g>
+
+    {/* Input B = 0 */}
+    <g transform="translate(20, 136)">
+      <rect width="68" height="40" rx="10" fill="#0f172a" stroke="#334155" strokeWidth="1.6" />
+      <text x="20" y="25" textAnchor="middle" fontSize="13" fontWeight="900" fill="#ffffff" fontFamily="monospace">B</text>
+      <rect x="36" y="8" width="24" height="24" rx="6" fill="#1e293b" />
+      <text x="48" y="25" textAnchor="middle" fontSize="13" fontWeight="900" fill="#94a3b8" fontFamily="monospace">0</text>
+      <circle cx="70" cy="20" r="4.5" fill="#3b82f6" stroke="#ffffff" strokeWidth="1.5" />
+    </g>
+
+    {/* XOR Gate (Active HIGH) */}
+    <g transform="translate(185, 38)">
+      <path d="M 6 6 Q 20 30 6 54" fill="none" stroke="#10b981" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M 14 4 Q 30 30 14 56 Q 66 56 88 30 Q 66 4 14 4 Z" fill="#ecfdf5" stroke="#10b981" strokeWidth="2.4" />
+      <text x="48" y="34" textAnchor="middle" fontSize="11" fontWeight="900" fill="#065f46" fontFamily="sans-serif">XOR</text>
+      <circle cx="0" cy="16" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+      <circle cx="0" cy="44" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+      <circle cx="96" cy="30" r="4.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
+    </g>
+
+    {/* AND Gate (LOW) */}
+    <g transform="translate(185, 125)">
+      <path d="M 14 4 L 54 4 A 26 26 0 0 1 54 56 L 14 56 Z" fill="#ffffff" stroke="#475569" strokeWidth="2.2" />
+      <text x="45" y="34" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e293b" fontFamily="sans-serif">AND</text>
+      <circle cx="0" cy="17" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+      <circle cx="0" cy="43" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+      <circle cx="92" cy="30" r="4.5" fill="#3b82f6" stroke="#ffffff" strokeWidth="1.5" />
+    </g>
+
+    {/* Output Sum S = 1 */}
+    <g transform="translate(355, 44)">
+      <rect width="84" height="48" rx="12" fill="#059669" stroke="#34d399" strokeWidth="1.8" />
+      <circle cx="24" cy="24" r="11" fill="#6ee7b7" opacity="0.28" />
+      <circle cx="24" cy="24" r="7.5" fill="#6ee7b7" stroke="#ffffff" strokeWidth="1.5" />
+      <text x="58" y="20" textAnchor="middle" fontSize="11" fontWeight="800" fill="#d1fae5" fontFamily="monospace">S</text>
+      <text x="58" y="37" textAnchor="middle" fontSize="14" fontWeight="900" fill="#ffffff" fontFamily="monospace">1</text>
+      <circle cx="0" cy="24" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+    </g>
+
+    {/* Output Carry C = 0 */}
+    <g transform="translate(355, 131)">
+      <rect width="84" height="48" rx="12" fill="#0f172a" stroke="#475569" strokeWidth="1.8" />
+      <circle cx="24" cy="24" r="7.5" fill="#334155" stroke="#64748b" strokeWidth="1.5" />
+      <text x="58" y="20" textAnchor="middle" fontSize="11" fontWeight="800" fill="#cbd5e1" fontFamily="monospace">C</text>
+      <text x="58" y="37" textAnchor="middle" fontSize="14" fontWeight="900" fill="#94a3b8" fontFamily="monospace">0</text>
+      <circle cx="0" cy="24" r="4" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.5" />
+    </g>
   </svg>
 );
 
@@ -674,6 +758,10 @@ const App = () => {
     return <PracticeAnalyticsPage onBackHome={handleBackHome} />;
   }
 
+  if (currentPage === 'logic-lab') {
+    return <PortalPage initialTab="logic-lab" onBackHome={handleBackHome} />;
+  }
+
   if (currentPage === 'portal') {
     return <PortalPage onBackHome={handleBackHome} />;
   }
@@ -820,7 +908,7 @@ const App = () => {
       <nav className="fixed top-0 left-0 right-0 bg-white/90 backdrop-blur-lg border-b border-gray-200/80 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 sm:h-20 items-center gap-2">
-            {/* Logo area (cleaned single container) */}
+            {/* Logo area */}
             <a href="#home" onClick={closeMenu} className="flex items-center space-x-2.5 group min-w-0">
               <div className="bg-gradient-to-br from-blue-700 to-indigo-700 group-hover:from-blue-800 group-hover:to-indigo-800 p-1.5 sm:p-2 rounded-xl transition-all shadow-sm shrink-0">
                 <PiLogoMark className="h-6 w-6 sm:h-7 sm:w-7" />
@@ -836,9 +924,16 @@ const App = () => {
             </a>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center space-x-5 lg:space-x-6">
+            <div className="hidden md:flex items-center space-x-4 lg:space-x-5">
               <a href="#programs" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Courses
+              </a>
+              <a
+                href="#logic-lab"
+                className="hidden lg:inline-flex items-center gap-1.5 text-gray-700 hover:text-blue-700 font-semibold text-sm transition-colors"
+              >
+                <Cpu className="h-4 w-4 text-blue-600" />
+                <span>Logic Lab</span>
               </a>
               <a
                 href="#/notes"
@@ -919,6 +1014,19 @@ const App = () => {
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/15 text-sky-200">
                   Sign In
+                </span>
+              </a>
+              <a
+                href="#/logic-lab"
+                onClick={closeMenu}
+                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-indigo-700" />
+                  Logic Gate Lab
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-700 text-white">
+                  Interactive
                 </span>
               </a>
               <a
@@ -1116,7 +1224,7 @@ const App = () => {
               { value: '100 / 100', label: 'Many Perfect Board Centums' },
               { value: '92.26%', label: 'Peak ICSE Batch Average' },
               { value: 'Class VI → MCA', label: 'School Boards to Degree CS' },
-              { value: 'Free Study Hub', label: 'Notes, Portal & Digital Tests' },
+              { value: 'Free Study Hub', label: 'Notes, Logic Lab & Digital Tests' },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -1452,6 +1560,104 @@ const App = () => {
                 <p className="text-xs text-blue-200/85 mt-1">{item.desc}</p>
               </a>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Interactive Product Showcase: Pi & Pixels Logic Gate Lab */}
+      <section id="logic-lab" className="relative py-16 sm:py-22 bg-slate-50 border-b border-gray-200/80 overflow-hidden scroll-mt-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 border border-blue-500/25 p-6 sm:p-10 lg:p-12 shadow-2xl text-white relative overflow-hidden">
+            {/* Subtle corner ambient glow */}
+            <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-sky-500/15 blur-3xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-indigo-500/15 blur-3xl" aria-hidden="true" />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              {/* Left Copy & CTA */}
+              <div className="min-w-0 lg:col-span-6 space-y-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/35 text-sky-300 text-[11px] font-extrabold uppercase tracking-wider">
+                    <Cpu className="h-3.5 w-3.5" /> Interactive Product • Student Portal
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
+                    Free with Student Login
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                    Pi &amp; Pixels <span className="text-sky-400">Logic Gate Lab</span>
+                  </h2>
+                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed mt-3">
+                    Design and run combinational digital circuits visually right inside your browser using{' '}
+                    <strong className="text-white">AND, OR, NOT, NAND, NOR, XOR &amp; XNOR</strong> gates.
+                    Trace glowing <strong className="text-emerald-400">1 / 0</strong> binary signals, inspect auto-generated{' '}
+                    <strong className="text-sky-300">Boolean expressions</strong>, and build full{' '}
+                    <strong className="text-white">Truth Tables (SOP / POS)</strong> in one click.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-bold text-slate-200">
+                  {[
+                    '7 IEEE Logic Gates',
+                    'Auto Boolean Expressions',
+                    '1-Click Truth Table (Σ / Π)',
+                    'ISC Adder & NAND Presets',
+                  ].map((feat) => (
+                    <div
+                      key={feat}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.05] border border-white/10"
+                    >
+                      <CheckCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                      <span className="truncate">{feat}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <a
+                    href="#/logic-lab"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-blue-600/30 transition-all"
+                  >
+                    <Lock className="h-4 w-4 text-sky-200" />
+                    Sign In &amp; Launch Logic Lab
+                    <ArrowUpRight className="h-4 w-4" />
+                  </a>
+                  <p className="text-[11px] sm:text-xs text-slate-400 font-medium leading-snug">
+                    Student login required • First-time users complete a quick profile setup (Name &amp; Class).
+                  </p>
+                </div>
+              </div>
+
+              {/* Right Visual Simulator Preview Card */}
+              <div className="min-w-0 lg:col-span-6">
+                <div className="rounded-2xl bg-slate-950/90 border border-sky-400/25 shadow-2xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+                    </div>
+                    <span className="font-mono text-[11px] font-bold text-sky-300 truncate">
+                      half_adder.circuit • Simulated
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-extrabold">
+                      LIVE 1/0
+                    </span>
+                  </div>
+
+                  <div className="p-3 sm:p-4">
+                    <LogicLabPreviewSvg />
+                  </div>
+
+                  <div className="px-4 py-3 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                    <span className="text-emerald-300 font-extrabold">S = A ⊕ B = 1</span>
+                    <span className="text-slate-300 font-bold">C = A · B = 0</span>
+                    <span className="text-sky-300 text-[11px] font-bold">SOP: Σ(1, 2)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1824,7 +2030,7 @@ const App = () => {
         </div>
       </section>
 
-      {/* Footer (cleaned single logo container) */}
+      {/* Footer */}
       <footer className="bg-slate-950 pt-12 pb-24 sm:py-14 border-t border-slate-800 text-gray-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10 items-start pb-8 sm:pb-10 border-b border-slate-800">
@@ -1856,6 +2062,7 @@ const App = () => {
                 <li><a href="#programs" className="hover:text-white transition-colors">Courses</a></li>
                 <li><a href="#/notes" className="text-sky-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
                 <li><a href="#/portal" className="text-sky-300 hover:text-white font-semibold transition-colors">Student Portal</a></li>
+                <li><a href="#/logic-lab" className="text-sky-300 hover:text-white font-semibold transition-colors">Logic Gate Lab</a></li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>
                 <li>
                   <a

@@ -24,6 +24,7 @@ import PortalNotificationsBell from '../components/portal/PortalNotificationsBel
 import PortalNotificationBanner from '../components/portal/PortalNotificationBanner';
 import { usePortalNotifications } from '../components/portal/usePortalNotifications';
 import NotesPage from './NotesPage';
+import LogicLabPage from './LogicLabPage';
 import {
   Eye,
   LayoutDashboard,
@@ -31,6 +32,7 @@ import {
   FileSpreadsheet,
   Video,
   BookOpen,
+  Cpu,
   Users,
   UserCircle,
   MessageSquareWarning,
@@ -43,7 +45,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 
-const PortalPage = ({ onBackHome }) => {
+const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [adminPreviewClassId, setAdminPreviewClassId] = useState(null);
@@ -55,7 +57,7 @@ const PortalPage = ({ onBackHome }) => {
   const [bookmarks, setBookmarks] = useState({});
   const [activityLog, setActivityLog] = useState([]);
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [practiceStartMode, setPracticeStartMode] = useState('topics');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [reportedQuestion, setReportedQuestion] = useState(null);
@@ -63,13 +65,25 @@ const PortalPage = ({ onBackHome }) => {
   const syncTimerRef = useRef(null);
 
   useEffect(() => {
-    document.title = 'Student Portal — Pi & Pixels';
     const unsub = onAuthStateChanged(auth, (u) => {
       setAuthUser(u);
       setAuthReady(true);
     });
     return () => unsub();
   }, []);
+
+  // Sync active tab when navigated from an external route (e.g., #/logic-lab -> #/portal)
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
+
+  // Keep browser tab title synced with the active portal workspace
+  useEffect(() => {
+    document.title =
+      activeTab === 'logic-lab'
+        ? 'Logic Gate Lab — Pi & Pixels Student Portal'
+        : 'Student Portal — Pi & Pixels';
+  }, [activeTab]);
 
   // Load private profile + cloud progress on sign-in
   useEffect(() => {
@@ -377,6 +391,7 @@ const PortalPage = ({ onBackHome }) => {
     { id: 'tests', label: 'Digital Tests', icon: FileSpreadsheet },
     { id: 'content', label: 'Content & Videos', icon: Video },
     { id: 'notes', label: 'Study Hub (Notes)', icon: BookOpen },
+    { id: 'logic-lab', label: 'Logic Gate Lab', icon: Cpu },
     { id: 'community', label: 'Community & Ranks', icon: Users },
     { id: 'profile', label: 'Profile & Badges', icon: UserCircle },
     { id: 'support', label: 'Help & Requests', icon: MessageSquareWarning },
@@ -395,9 +410,8 @@ const PortalPage = ({ onBackHome }) => {
 
       {/* Left Portal Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 text-white flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen print:hidden ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 text-white flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen print:hidden ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          }`}
       >
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -456,11 +470,10 @@ const PortalPage = ({ onBackHome }) => {
                   setActiveTab(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                  active
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${active
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
+                  }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -584,7 +597,7 @@ const PortalPage = ({ onBackHome }) => {
         )}
 
         {/* Active View Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:px-8 xl:px-10 2xl:px-12 max-w-[1720px] w-full mx-auto">
           {activeTab === 'dashboard' && (
             <PortalDashboard
               profile={effectiveProfile}
@@ -641,6 +654,14 @@ const PortalPage = ({ onBackHome }) => {
               profile={effectiveProfile}
               isAdmin={isAdmin}
               isPreviewMode={isPreviewingOtherClass}
+            />
+          )}
+
+          {activeTab === 'logic-lab' && (
+            <LogicLabPage
+              embeddedInPortal
+              studentName={profile?.name || ''}
+              classLabel={classLabel}
             />
           )}
 

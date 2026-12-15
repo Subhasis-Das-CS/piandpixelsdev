@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import McqTreeDiagram from './McqTreeDiagram';
 import {
   ChevronLeft,
   ChevronRight,
@@ -284,9 +285,8 @@ const PortalPracticeArena = ({
                     setCurrentIndex(idx);
                     setMobilePaletteOpen(false);
                   }}
-                  className={`relative h-9 rounded-lg border font-bold text-xs flex items-center justify-center ${style} ${
-                    isCurrent ? 'ring-2 ring-offset-1 ring-blue-700' : ''
-                  }`}
+                  className={`relative h-9 rounded-lg border font-bold text-xs flex items-center justify-center ${style} ${isCurrent ? 'ring-2 ring-offset-1 ring-blue-700' : ''
+                    }`}
                 >
                   {mistakeOnlyMode ? idx + 1 : q.number}
                   {bookmarks[q.id] && (
@@ -353,11 +353,10 @@ const PortalPracticeArena = ({
             <button
               type="button"
               onClick={() => onToggleBookmark(currentQuestion.id)}
-              className={`p-2 rounded-lg border ${
-                bookmarks[currentQuestion.id]
+              className={`p-2 rounded-lg border ${bookmarks[currentQuestion.id]
                   ? 'bg-amber-50 border-amber-300 text-amber-600'
                   : 'bg-white border-gray-200 text-gray-500'
-              }`}
+                }`}
               title="Bookmark question"
             >
               <Bookmark className="h-4 w-4" fill={bookmarks[currentQuestion.id] ? 'currentColor' : 'none'} />
@@ -389,6 +388,7 @@ const PortalPracticeArena = ({
         {/* Question + Options */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-7 shadow-sm space-y-6">
           {renderPrompt(currentQuestion.question)}
+          {currentQuestion.visual && <McqTreeDiagram visual={currentQuestion.visual} />}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {currentQuestion.options.map((opt, oIdx) => {
@@ -436,18 +436,16 @@ const PortalPracticeArena = ({
 
           {isAnswered && (
             <div
-              className={`rounded-xl p-4 border text-sm ${
-                currentAnswer.isCorrect
+              className={`rounded-xl p-4 border text-sm ${currentAnswer.isCorrect
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
                   : 'bg-rose-50 border-rose-200 text-rose-950'
-              }`}
+                }`}
             >
               <p className="font-extrabold mb-1">
                 {currentAnswer.isCorrect
                   ? 'Correct Answer!'
-                  : `Incorrect — Correct Option is (${OPTION_LETTERS[currentQuestion.correctIndex]}) ${
-                      currentQuestion.options[currentQuestion.correctIndex]
-                    }`}
+                  : `Incorrect — Correct Option is (${OPTION_LETTERS[currentQuestion.correctIndex]}) ${currentQuestion.options[currentQuestion.correctIndex]
+                  }`}
               </p>
               <p className="text-xs sm:text-sm leading-relaxed">
                 <span className="font-bold">Reason: </span>

@@ -1,6 +1,12 @@
 import { PRACTICE_TOPICS as CLASS10_TOPICS } from './class10PracticeMcqs';
 import { CLASS8_PRACTICE_TOPICS } from './mcqs/class8';
 import { CLASS12_PRACTICE_TOPICS } from './mcqs/class12/index.js';
+
+import { CLASS11_TOPICS } from './mcqs/class11';
+
+
+
+
 export const ADMIN_EMAIL = 'piandpixels@gmail.com';
 
 export const PORTAL_CLASSES = [
@@ -39,10 +45,14 @@ export const MCQ_BANKS_BY_CLASS = {
   'class-10': CLASS10_TOPICS,
   'class-8': CLASS8_PRACTICE_TOPICS,
   'class-9': [],
-  'class-11': [],
+  'class-11': CLASS11_TOPICS,
   'class-12': CLASS12_PRACTICE_TOPICS,
   degree: [],
 };
+
+
+
+
 
 export const getTopicsForClass = (classId) => MCQ_BANKS_BY_CLASS[classId] || [];
 

@@ -87,9 +87,161 @@
         }
       ]
     </script>
+
+    <!-- Instant Pre-React Pi Loader Styles -->
+    <style>
+      #pi-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 25%, #0f172a 0%, #020617 75%);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        text-align: center;
+        padding: 24px;
+        transition: opacity 0.24s ease, visibility 0.24s ease;
+      }
+      #pi-boot-loader.pi-boot-hide {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .pi-boot-orbit-wrap {
+        position: relative;
+        width: 92px;
+        height: 92px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pi-boot-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 3px solid rgba(56, 189, 248, 0.16);
+        border-top-color: #38bdf8;
+        border-right-color: #2563eb;
+        animation: piBootSpin 0.85s linear infinite;
+      }
+      .pi-boot-badge {
+        width: 60px;
+        height: 60px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 12px 30px rgba(37, 99, 235, 0.45);
+        animation: piBootPulse 1.6s ease-in-out infinite;
+      }
+      .pi-boot-title {
+        margin-top: 20px;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+      }
+      .pi-boot-sub {
+        margin-top: 5px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #7dd3fc;
+      }
+      .pi-boot-status {
+        margin-top: 14px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #94a3b8;
+      }
+      @keyframes piBootSpin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes piBootPulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.06);
+        }
+      }
+    </style>
+    <noscript>
+      <style>
+        #pi-boot-loader {
+          display: none !important;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
+    <!-- Instant Branded Pi Loading Screen (auto-removed the instant React mounts) -->
+    <div id="pi-boot-loader" aria-hidden="true">
+      <div class="pi-boot-orbit-wrap">
+        <div class="pi-boot-ring"></div>
+        <div class="pi-boot-badge">
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 32 32"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M6 10.5H26M11.5 10.5V23.5M20.5 10.5V20.5C20.5 22.3 21.7 23.5 23.3 23.5C24.2 23.5 24.9 23.2 25.4 22.7"
+              stroke="#FFFFFF"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+      </div>
+      <div class="pi-boot-title">Pi &amp; Pixels</div>
+      <div class="pi-boot-sub">Academy of Computer Science</div>
+      <div class="pi-boot-status">Loading Portal &amp; Study Hub...</div>
+    </div>
+
     <div id="root"></div>
+
+    <script>
+      (function () {
+        var loader = document.getElementById('pi-boot-loader');
+        var root = document.getElementById('root');
+        if (!loader || !root) return;
+
+        var dismissed = false;
+        function hideLoader() {
+          if (dismissed) return;
+          dismissed = true;
+          loader.classList.add('pi-boot-hide');
+          setTimeout(function () {
+            if (loader.parentNode) loader.parentNode.removeChild(loader);
+          }, 260);
+        }
+
+        window.__hidePiBootLoader = hideLoader;
+
+        if ('MutationObserver' in window) {
+          var observer = new MutationObserver(function () {
+            observer.disconnect();
+            hideLoader();
+          });
+          observer.observe(root, { childList: true });
+        }
+
+        // Safety fallback so users are never stuck if a network script fails
+        setTimeout(hideLoader, 8000);
+      })();
+    </script>
+
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
