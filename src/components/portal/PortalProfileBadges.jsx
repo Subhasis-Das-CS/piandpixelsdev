@@ -7,6 +7,7 @@ import {
   BADGE_DEFINITIONS,
   getAvatarById,
 } from '../../data/portalConfig';
+import { validateIndianPhone } from './PortalAuthOnboarding';
 import { Check, Save, ShieldCheck, Trophy, Lock, Sparkles, Flame } from 'lucide-react';
 
 const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
@@ -26,13 +27,14 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
     setStatusMsg({ type: '', text: '' });
 
     const cleanName = name.trim();
-    const cleanPhone = phone.replace(/\D/g, '');
     if (cleanName.length < 2) {
       setStatusMsg({ type: 'error', text: 'Please enter your full name.' });
       return;
     }
-    if (cleanPhone.length < 10 || cleanPhone.length > 12) {
-      setStatusMsg({ type: 'error', text: 'Please enter a valid 10-digit phone number.' });
+
+    const phoneCheck = validateIndianPhone(phone);
+    if (!phoneCheck.valid) {
+      setStatusMsg({ type: 'error', text: phoneCheck.error });
       return;
     }
 
@@ -40,11 +42,12 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
     try {
       await onUpdateProfile({
         name: cleanName,
-        phone: cleanPhone,
+        phone: phoneCheck.phone,
         classId,
         board,
         avatarId,
       });
+      setPhone(phoneCheck.phone);
       setStatusMsg({ type: 'success', text: 'Profile and avatar updated!' });
     } catch (err) {
       console.error('Profile update failed:', err);
@@ -90,7 +93,10 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
               <input
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (statusMsg.text) setStatusMsg({ type: '', text: '' });
+                }}
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm font-medium focus:ring-2 focus:ring-blue-600 outline-none"
               />
@@ -102,8 +108,14 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
               </label>
               <input
                 type="tel"
+                inputMode="tel"
+                maxLength={15}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (statusMsg.text) setStatusMsg({ type: '', text: '' });
+                }}
+                placeholder="10-digit mobile number"
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-sm font-medium focus:ring-2 focus:ring-blue-600 outline-none"
               />

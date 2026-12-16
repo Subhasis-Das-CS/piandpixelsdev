@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
 import {
@@ -8,54 +8,39 @@ import {
   PRESET_AVATARS,
   getAvatarById,
 } from '../../data/portalConfig';
-import MathMotionBackdrop from './MathMotionBackdrop';
-import { ShieldCheck, ArrowRight, Sparkles, ArrowLeft, Check } from 'lucide-react';
+import { Code, ShieldCheck, ArrowRight, Sparkles, ArrowLeft } from 'lucide-react';
 
-export const PiLogoMark = ({ className = 'h-9 w-9' }) => (
-  <svg
-    viewBox="0 0 48 48"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <defs>
-      <linearGradient id="pi-mark-grad" x1="10" y1="10" x2="38" y2="40" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="100%" stopColor="#bae6fd" />
-      </linearGradient>
-    </defs>
+// Lightweight Indian mobile format & obvious fake-pattern validator
+export const validateIndianPhone = (rawInput = '') => {
+  let digits = String(rawInput).replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
 
-    {/* Graceful Mathematical Pi Top Bar */}
-    <path
-      d="M10 17C11.8 13.8 14.8 13.2 19 13.5H36.5C38.2 13.5 39.2 12.8 39.8 11.5"
-      stroke="url(#pi-mark-grad)"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+  if (!/^[6-9]\d{9}$/.test(digits)) {
+    return {
+      valid: false,
+      phone: digits,
+      error: 'Please enter a valid 10-digit Indian mobile number.',
+    };
+  }
 
-    {/* Left Leg (Classic Subtle Sweep) */}
-    <path
-      d="M18.5 14L16.8 30.5C16.3 34.2 14.8 36.2 12.8 37"
-      stroke="url(#pi-mark-grad)"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-    />
+  const hasTooManySameDigits = /(\d)\1{7,}/.test(digits); // e.g. 9999999999, 9000000000
+  const isRepeatingPair = /^(\d\d)\1{4}$/.test(digits); // e.g. 9898989898
+  const head8 = digits.slice(0, 8);
+  const isSequential =
+    '01234567890123456789'.includes(head8) ||
+    '98765432109876543210'.includes(head8); // e.g. 9876543210, 6789012345
 
-    {/* Right Leg (Classic Mathematical Foot Hook) */}
-    <path
-      d="M30 14V32.2C30 35.4 31.8 37 34.4 37C36.4 37 37.8 35.9 38.6 34.2"
-      stroke="url(#pi-mark-grad)"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-    />
+  if (hasTooManySameDigits || isRepeatingPair || isSequential) {
+    return {
+      valid: false,
+      phone: digits,
+      error: 'Please enter your real WhatsApp / mobile number.',
+    };
+  }
 
-    {/* Subtle "Pixels" Spark Accents */}
-    <rect x="37.5" y="6.5" width="3.8" height="3.8" rx="1" fill="#38bdf8" />
-    <rect x="42" y="11" width="2.6" height="2.6" rx="0.7" fill="#7dd3fc" opacity="0.85" />
-  </svg>
-);
+  return { valid: true, phone: digits, error: '' };
+};
 
 export const PortalLoginGate = ({ onBackHome }) => {
   const [loading, setLoading] = useState(false);
@@ -64,31 +49,14 @@ export const PortalLoginGate = ({ onBackHome }) => {
   const handleGoogleSignIn = async () => {
     setError('');
     setLoading(true);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-
     try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, provider);
     } catch (err) {
       console.error('Google Sign-In error:', err);
-      if (err.code === 'auth/popup-closed-by-user') {
-        // User intentionally closed the popup
-      } else if (
-        err.code === 'auth/popup-blocked' ||
-        err.code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        try {
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch (redirErr) {
-          setError(`Sign-in failed (${redirErr.code}). Please open in Chrome or Safari.`);
-        }
-      } else if (err.code === 'auth/unauthorized-domain') {
-        setError(
-          `Domain "${window.location.hostname}" is not authorized in Firebase Console → Authentication → Settings → Authorized domains.`
-        );
-      } else {
-        setError(`Could not sign in with Google (${err.code || 'unknown error'}).`);
+      if (err.code !== 'auth/popup-closed-by-user') {
+        setError('Could not sign in with Google. Please allow popups and try again.');
       }
     } finally {
       setLoading(false);
@@ -96,14 +64,8 @@ export const PortalLoginGate = ({ onBackHome }) => {
   };
 
   return (
-    <div className="relative min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 flex flex-col justify-between p-4 sm:p-8 text-white overflow-hidden">
-      {/* Dynamic 60fps Mathematical & Pixel Motion Backdrop */}
-      <MathMotionBackdrop />
-
-      {/* Subtle Ambient Radial Glow */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_45%,rgba(56,189,248,0.14),transparent_70%)] z-0" />
-
-      <div className="relative z-10 max-w-6xl w-full mx-auto flex items-center justify-between">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 flex flex-col justify-between p-4 sm:p-8 text-white">
+      <div className="max-w-6xl w-full mx-auto flex items-center justify-between">
         <button
           type="button"
           onClick={onBackHome}
@@ -113,17 +75,17 @@ export const PortalLoginGate = ({ onBackHome }) => {
         </button>
       </div>
 
-      <div className="relative z-10 max-w-md w-full mx-auto my-8 bg-white/95 backdrop-blur-md text-gray-900 rounded-3xl shadow-[0_20px_60px_rgba(2,6,23,0.65)] overflow-hidden border border-sky-300/30">
+      <div className="max-w-md w-full mx-auto my-8 bg-white text-gray-900 rounded-3xl shadow-2xl overflow-hidden border border-blue-200/30">
         <div className="bg-gradient-to-r from-blue-900 to-blue-700 p-7 text-white text-center">
-          <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-white/20 via-sky-300/15 to-blue-950/30 border border-sky-200/40 flex items-center justify-center mb-4 shadow-[0_0_28px_rgba(56,189,248,0.35),inset_0_1px_1px_rgba(255,255,255,0.45)] backdrop-blur-sm">
-            <PiLogoMark className="h-10 w-10 drop-shadow-[0_2px_8px_rgba(56,189,248,0.5)]" />
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center mb-4">
+            <Code className="h-7 w-7 text-sky-200" />
           </div>
           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider text-sky-200 mb-2">
             <Sparkles className="h-3.5 w-3.5" /> Free Student Access
           </span>
           <h1 className="text-2xl font-extrabold tracking-tight">Pi &amp; Pixels Student Portal</h1>
           <p className="text-xs sm:text-sm text-blue-100 mt-1.5">
-            Practice MCQs, Timed Digital Tests, Analytics, Leaderboards &amp; Study Hub
+            Practice MCQs, Board PYQs, Logic Gate Lab, Digital Tests &amp; Study Hub
           </p>
         </div>
 
@@ -161,7 +123,7 @@ export const PortalLoginGate = ({ onBackHome }) => {
         </div>
       </div>
 
-      <p className="relative z-10 text-center text-xs text-blue-300/80">
+      <p className="text-center text-xs text-blue-300/70">
         Pi &amp; Pixels — Academy of Computer Science • Guided by Subhasis Das
       </p>
     </div>
@@ -173,22 +135,39 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
   const [phone, setPhone] = useState('');
   const [classId, setClassId] = useState('class-10');
   const [board, setBoard] = useState('ICSE');
-  const [avatarId, setAvatarId] = useState(PRESET_AVATARS[0].id);
+  const [avatarId] = useState(
+    () => PRESET_AVATARS[Math.floor(Math.random() * PRESET_AVATARS.length)].id
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const handleClassChange = (nextClassId) => {
+    setClassId(nextClassId);
+    if ((nextClassId === 'class-11' || nextClassId === 'class-12') && board === 'ICSE') {
+      setBoard('ISC');
+    } else if (
+      (nextClassId === 'class-8' || nextClassId === 'class-9' || nextClassId === 'class-10') &&
+      board === 'ISC'
+    ) {
+      setBoard('ICSE');
+    } else if (nextClassId === 'degree') {
+      setBoard('University / Other');
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     const cleanName = name.trim();
-    const cleanPhone = phone.replace(/\D/g, '');
 
     if (cleanName.length < 2) {
       setError('Please enter your full name.');
       return;
     }
-    if (cleanPhone.length < 10 || cleanPhone.length > 12) {
-      setError('Please enter a valid 10-digit phone number.');
+
+    const phoneCheck = validateIndianPhone(phone);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error);
       return;
     }
 
@@ -200,7 +179,7 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
       uid: user.uid,
       email: user.email || '',
       name: cleanName,
-      phone: cleanPhone,
+      phone: phoneCheck.phone,
       classId,
       board,
       avatarId,
@@ -251,20 +230,21 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4 sm:p-8">
-      <div className="max-w-2xl w-full bg-white rounded-3xl shadow-xl border border-blue-100 overflow-hidden">
+      <div className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-blue-100 overflow-hidden">
         <div className="bg-gradient-to-r from-gray-950 via-blue-950 to-blue-900 p-6 sm:p-8 text-white flex items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
-              One-Time Setup
+              Quick One-Time Setup
             </p>
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
               Complete Your Student Profile
             </h1>
-            <p className="text-xs sm:text-sm text-blue-200 mt-1">
+            <p className="text-xs sm:text-sm text-blue-200 mt-1 truncate">
               Signed in as {user?.email}
             </p>
           </div>
           <div
+            title={`${activeAvatar.label} — changeable anytime in Profile`}
             className={`h-14 w-14 rounded-2xl bg-gradient-to-br ${activeAvatar.bg} flex items-center justify-center text-3xl shadow-lg shrink-0`}
           >
             {activeAvatar.emoji}
@@ -293,9 +273,14 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
               </label>
               <input
                 type="tel"
+                inputMode="tel"
+                maxLength={15}
                 required
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (error) setError('');
+                }}
                 placeholder="10-digit mobile number"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium"
               />
@@ -307,7 +292,7 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
               </label>
               <select
                 value={classId}
-                onChange={(e) => setClassId(e.target.value)}
+                onChange={(e) => handleClassChange(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium"
               >
                 {PORTAL_CLASSES.map((c) => (
@@ -336,43 +321,9 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
             </div>
           </div>
 
-          {/* Preset Avatar Picker */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-2">
-              Choose Your Profile Avatar
-            </label>
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
-              {PRESET_AVATARS.map((av) => {
-                const selected = av.id === avatarId;
-                return (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => setAvatarId(av.id)}
-                    className={`relative rounded-xl p-2 border-2 flex flex-col items-center gap-1 transition-all ${
-                      selected
-                        ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200'
-                        : 'border-gray-200 hover:border-blue-300 bg-white'
-                    }`}
-                  >
-                    <span
-                      className={`h-10 w-10 rounded-full bg-gradient-to-br ${av.bg} flex items-center justify-center text-xl`}
-                    >
-                      {av.emoji}
-                    </span>
-                    <span className="text-[10px] font-bold text-gray-700 truncate w-full text-center">
-                      {av.label}
-                    </span>
-                    {selected && (
-                      <span className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                        <Check className="h-3 w-3" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <p className="text-[11px] text-gray-500">
+            A random avatar ({activeAvatar.emoji} {activeAvatar.label}) has been assigned — you can switch avatars anytime inside <strong>Profile &amp; Badges</strong>. Your phone stays strictly private.
+          </p>
 
           {error && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
@@ -380,7 +331,7 @@ export const PortalOnboardingForm = ({ user, onComplete, onSignOut }) => {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
             <button
               type="button"
               onClick={onSignOut}
