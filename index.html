@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
 
-    <title>Pi &amp; Pixels — ICSE Computer Science by Subhasis Sir</title>
+    <title>Pi &amp; Pixels — Computer Science by Subhasis Sir</title>
     <meta
       name="description"
       content="Learn ICSE, ISC &amp; CBSE Computer Science with Subhasis Das (Subhasis Sir) at Pi &amp; Pixels, Shyamnagar. Free study notes, Java/Python MCQs &amp; digital tests."
@@ -90,6 +90,11 @@
 
     <!-- Instant Pre-React Pi Loader Styles -->
     <style>
+      html,
+      body {
+        margin: 0;
+        background-color: #020617;
+      }
       #pi-boot-loader {
         position: fixed;
         inset: 0;
@@ -175,6 +180,10 @@
     </style>
     <noscript>
       <style>
+        html,
+        body {
+          background-color: #ffffff;
+        }
         #pi-boot-loader {
           display: none !important;
         }
@@ -182,7 +191,7 @@
     </noscript>
   </head>
   <body>
-    <!-- Instant Branded Pi Loading Screen (auto-removed the instant React mounts) -->
+    <!-- Instant Branded Pi Loading Screen (auto-removed once React paints) -->
     <div id="pi-boot-loader" aria-hidden="true">
       <div class="pi-boot-orbit-wrap">
         <div class="pi-boot-ring"></div>
@@ -210,6 +219,7 @@
     </div>
 
     <div id="root"></div>
+    <noscript id="seo-fallback"></noscript>
 
     <script>
       (function () {
@@ -221,24 +231,28 @@
         function hideLoader() {
           if (dismissed) return;
           dismissed = true;
-          loader.classList.add('pi-boot-hide');
-          setTimeout(function () {
-            if (loader.parentNode) loader.parentNode.removeChild(loader);
-          }, 260);
+          requestAnimationFrame(function () {
+            loader.classList.add('pi-boot-hide');
+            setTimeout(function () {
+              if (loader.parentNode) loader.parentNode.removeChild(loader);
+            }, 260);
+          });
         }
 
         window.__hidePiBootLoader = hideLoader;
 
         if ('MutationObserver' in window) {
           var observer = new MutationObserver(function () {
-            observer.disconnect();
-            hideLoader();
+            if (root.children.length > 0) {
+              observer.disconnect();
+              hideLoader();
+            }
           });
           observer.observe(root, { childList: true });
         }
 
         // Safety fallback so users are never stuck if a network script fails
-        setTimeout(hideLoader, 8000);
+        setTimeout(hideLoader, 12000);
       })();
     </script>
 

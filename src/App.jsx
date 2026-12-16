@@ -7,10 +7,12 @@ import NotesPage from './pages/NotesPage';
 import AdminPage from './pages/AdminPage';
 import PortalPage from './pages/PortalPage';
 import LogicLabShowcasePage from './pages/LogicLabShowcasePage';
+import PyqShowcasePage from './pages/PyqShowcasePage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import PiLogoMark from './components/PiLogoMark';
 import {
   BookOpen,
+  FileText,
   Phone,
   MapPin,
   Globe,
@@ -38,7 +40,7 @@ import {
 
 const getPageFromHash = () => {
   if (typeof window === 'undefined') return 'home';
-  const hash = window.location.hash || '';
+  const hash = (window.location.hash || '').toLowerCase();
   const path = window.location.pathname.toLowerCase();
 
   if (hash.startsWith('#/practice-results')) return 'practice-results';
@@ -46,8 +48,14 @@ const getPageFromHash = () => {
   if (hash.startsWith('#/portal/logic-lab') || path.startsWith('/portal/logic-lab')) {
     return 'portal-logic-lab';
   }
+  if (hash.startsWith('#/portal/pyq') || path.startsWith('/portal/pyq')) {
+    return 'portal-pyq-papers';
+  }
   if (path.startsWith('/logic-lab') || hash.startsWith('#/logic-lab')) {
     return 'logic-lab-showcase';
+  }
+  if (path.startsWith('/pyqs') || hash.startsWith('#/pyqs')) {
+    return 'pyq-showcase';
   }
   if (
     hash.startsWith('#/portal') ||
@@ -733,6 +741,29 @@ const App = () => {
     window.scrollTo(0, 0);
   };
 
+  const handleOpenPyqShowcase = (e) => {
+    if (e) e.preventDefault();
+    closeMenu();
+    window.history.pushState({}, '', '/pyqs/');
+    setCurrentPage('pyq-showcase');
+    window.scrollTo(0, 0);
+  };
+
+  const handleLaunchPortalPyqs = () => {
+    closeMenu();
+    window.history.pushState({}, '', '/#/portal/pyq-papers');
+    setCurrentPage('portal-pyq-papers');
+    window.scrollTo(0, 0);
+  };
+
+  const handleOpenNotes = (e) => {
+    if (e) e.preventDefault();
+    closeMenu();
+    window.history.pushState({}, '', '/notes/');
+    setCurrentPage('notes');
+    window.scrollTo(0, 0);
+  };
+
   const handleFormChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
@@ -788,8 +819,23 @@ const App = () => {
     );
   }
 
+  if (currentPage === 'pyq-showcase') {
+    return (
+      <PyqShowcasePage
+        onBackHome={handleBackHome}
+        onLaunchPortalPyqs={handleLaunchPortalPyqs}
+        onOpenNotes={handleOpenNotes}
+        onOpenLogicLab={handleOpenLogicLabShowcase}
+      />
+    );
+  }
+
   if (currentPage === 'portal-logic-lab') {
     return <PortalPage initialTab="logic-lab" onBackHome={handleBackHome} />;
+  }
+
+  if (currentPage === 'portal-pyq-papers') {
+    return <PortalPage initialTab="pyq-papers" onBackHome={handleBackHome} />;
   }
 
   if (currentPage === 'portal') {
@@ -954,14 +1000,22 @@ const App = () => {
             </a>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center space-x-4 lg:space-x-5">
+            <div className="hidden md:flex items-center space-x-3.5 lg:space-x-5">
               <a href="#programs" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Courses
               </a>
               <a
+                href="/pyqs/"
+                onClick={handleOpenPyqShowcase}
+                className="inline-flex items-center gap-1.5 text-gray-700 hover:text-blue-700 font-semibold text-sm transition-colors"
+              >
+                <FileText className="h-4 w-4 text-blue-600" />
+                <span>Board PYQs</span>
+              </a>
+              <a
                 href="/logic-lab/"
                 onClick={handleOpenLogicLabShowcase}
-                className="hidden lg:inline-flex items-center gap-1.5 text-gray-700 hover:text-blue-700 font-semibold text-sm transition-colors"
+                className="hidden xl:inline-flex items-center gap-1.5 text-gray-700 hover:text-blue-700 font-semibold text-sm transition-colors"
               >
                 <Cpu className="h-4 w-4 text-blue-600" />
                 <span>Logic Lab</span>
@@ -983,10 +1037,10 @@ const App = () => {
                 <LayoutDashboard className="h-4 w-4 text-sky-300" />
                 <span>Student Portal</span>
               </a>
-              <a href="#results" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
+              <a href="#results" className="hidden lg:inline text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Results
               </a>
-              <a href="#contact" className="text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
+              <a href="#contact" className="hidden xl:inline text-gray-700 hover:text-blue-700 font-medium text-sm transition-colors">
                 Contact
               </a>
               <a
@@ -1045,6 +1099,19 @@ const App = () => {
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-white/15 text-sky-200">
                   Sign In
+                </span>
+              </a>
+              <a
+                href="/pyqs/"
+                onClick={handleOpenPyqShowcase}
+                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-emerald-950 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-xl transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-emerald-700" />
+                  Board PYQ Papers
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-700 text-white">
+                  2023–26
                 </span>
               </a>
               <a
@@ -1255,7 +1322,7 @@ const App = () => {
               { value: '100 / 100', label: 'Many Perfect Board Centums' },
               { value: '92.26%', label: 'Peak ICSE Batch Average' },
               { value: 'Class VI → MCA', label: 'School Boards to Degree CS' },
-              { value: 'Free Study Hub', label: 'Notes, Logic Lab & Digital Tests' },
+              { value: 'Free Study Hub', label: 'Notes, Board PYQs & Logic Lab' },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -1304,7 +1371,7 @@ const App = () => {
                 icon: Layers,
                 badge: '03 • Visual Learning',
                 title: 'Structured Study Hub',
-                desc: 'Custom SVG logic circuits, K-Map groupings, data-structure diagrams, LaTeX formulas, and full-length solved mock papers.',
+                desc: 'Custom SVG logic circuits, K-Map groupings, data-structure diagrams, LaTeX formulas, and full-length solved board papers.',
               },
               {
                 icon: Cpu,
@@ -1409,7 +1476,7 @@ const App = () => {
                   </ul>
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {['Java (BlueJ)', 'Python', 'Boolean & K-Maps', 'SQL', 'Board Mocks'].map((pill) => (
+                    {['Java (BlueJ)', 'Python', 'Boolean & K-Maps', 'SQL', 'Board PYQs'].map((pill) => (
                       <span
                         key={pill}
                         className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-100"
@@ -1421,9 +1488,18 @@ const App = () => {
                 </div>
 
                 <div className="mt-7 pt-5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-                  <a href="#/notes" className="text-sm font-bold text-blue-700 hover:text-blue-900 inline-flex items-center">
-                    Browse Free Notes <ChevronRight className="h-4 w-4 ml-1" />
-                  </a>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <a href="#/notes" className="text-sm font-bold text-blue-700 hover:text-blue-900 inline-flex items-center">
+                      Browse Free Notes <ChevronRight className="h-4 w-4 ml-1" />
+                    </a>
+                    <a
+                      href="/pyqs/"
+                      onClick={handleOpenPyqShowcase}
+                      className="text-sm font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center"
+                    >
+                      Board PYQs (23–26) <ChevronRight className="h-4 w-4 ml-1" />
+                    </a>
+                  </div>
                   <a
                     href="#enroll"
                     onClick={(e) => {
@@ -1532,7 +1608,7 @@ const App = () => {
         </div>
       </section>
 
-      {/* Free Study Hub Showcase Banner */}
+      {/* Free Study Hub & Board PYQs Showcase Banner */}
       <section className="py-14 sm:py-18 bg-gradient-to-r from-slate-950 via-blue-950 to-blue-900 text-white relative overflow-hidden">
         <BannerMathBackdrop />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1543,25 +1619,33 @@ const App = () => {
                 Open Digital Resource
               </div>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-2.5 sm:mb-3">
-                Explore the Pi &amp; Pixels Study Hub
+                Explore the Pi &amp; Pixels Study Hub &amp; Board PYQs
               </h2>
               <p className="text-blue-100/90 text-sm sm:text-lg leading-relaxed max-w-2xl">
-                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, LaTeX mathematical proofs, plus interactive MCQs, digital tests, and progress analytics inside the Student Portal.
+                Access chapter-wise ICSE &amp; ISC Computer Science notes complete with interactive Q&amp;A toggles, visual SVG logic gates &amp; K-Maps, verified 2023–2026 Board PYQ Papers (Class 10 &amp; 12), plus interactive MCQs and digital tests inside the Student Portal.
               </p>
             </div>
 
-            <div className="min-w-0 lg:col-span-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3 lg:justify-end">
+            <div className="min-w-0 lg:col-span-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row flex-wrap gap-3 lg:justify-end">
               <a
                 href="#/notes"
-                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-white text-blue-950 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-base shadow-lg transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-5 py-3.5 bg-white text-blue-950 hover:bg-blue-50 active:bg-blue-100 rounded-xl font-extrabold text-sm sm:text-base shadow-lg transition-all flex items-center justify-center gap-2"
               >
                 <BookOpen className="h-5 w-5 text-blue-700" />
-                Open Study Hub
-                <ChevronRight className="h-5 w-5" />
+                Study Hub
+                <ChevronRight className="h-4 w-4" />
+              </a>
+              <a
+                href="/pyqs/"
+                onClick={handleOpenPyqShowcase}
+                className="w-full sm:w-auto px-5 py-3.5 bg-emerald-500/90 hover:bg-emerald-500 text-white border border-emerald-300/40 rounded-xl font-extrabold text-sm sm:text-base shadow-md backdrop-blur-sm transition-all flex items-center justify-center gap-2"
+              >
+                <FileText className="h-5 w-5 text-emerald-100" />
+                Board PYQs (23–26)
               </a>
               <a
                 href="#/portal"
-                className="w-full sm:w-auto px-6 py-3.5 sm:py-4 bg-blue-600/80 hover:bg-blue-600 text-white border border-sky-400/40 rounded-xl font-extrabold text-base shadow-md backdrop-blur-sm transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-5 py-3.5 bg-blue-600/80 hover:bg-blue-600 text-white border border-sky-400/40 rounded-xl font-extrabold text-sm sm:text-base shadow-md backdrop-blur-sm transition-all flex items-center justify-center gap-2"
               >
                 <LayoutDashboard className="h-5 w-5 text-sky-200" />
                 Student Portal
@@ -1571,11 +1655,11 @@ const App = () => {
 
           <div className="mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {[
-              { cls: 'Class 8', desc: 'OS, GUI, Java & Python' },
-              { cls: 'Class 9', desc: 'OOP Java, Loops & Patterns' },
-              { cls: 'Class 10', desc: 'Arrays, Strings & ICSE Mocks' },
-              { cls: 'Class 11', desc: 'Numbers, Logic & Recursion' },
-              { cls: 'Class 12', desc: 'K-Maps, DSA, Trees & ISC Mocks' },
+              { cls: 'Class 8', desc: 'OS, GUI, Java & Sample Papers' },
+              { cls: 'Class 9', desc: 'OOP Java, Loops & Sample Papers' },
+              { cls: 'Class 10', desc: 'Arrays, Strings & ICSE PYQs' },
+              { cls: 'Class 11', desc: 'Numbers, Logic & Sample Papers' },
+              { cls: 'Class 12', desc: 'K-Maps, DSA, Trees & ISC PYQs' },
             ].map((item, idx) => (
               <a
                 key={item.cls}
@@ -2107,6 +2191,15 @@ const App = () => {
                 <li><a href="#programs" className="hover:text-white transition-colors">Courses</a></li>
                 <li><a href="#/notes" className="text-sky-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
                 <li><a href="#/portal" className="text-sky-300 hover:text-white font-semibold transition-colors">Student Portal</a></li>
+                <li>
+                  <a
+                    href="/pyqs/"
+                    onClick={handleOpenPyqShowcase}
+                    className="text-emerald-300 hover:text-white font-semibold transition-colors"
+                  >
+                    Board PYQs (23–26)
+                  </a>
+                </li>
                 <li>
                   <a
                     href="/logic-lab/"

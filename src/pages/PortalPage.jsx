@@ -14,6 +14,7 @@ import {
 import { mergeStaticAndCloudTopics } from '../utils/practiceMcqSync';
 import {
   PYQ_SUPPORTED_CLASSES,
+  isBoardPyqClass,
   mergeStaticAndCloudPyqPapers,
 } from '../utils/pyqPaperSync';
 import { STATIC_PYQ_PAPERS } from '../data/pyqPapersData';
@@ -146,23 +147,6 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Keep browser tab title synced with the active portal workspace
-  useEffect(() => {
-    if (activeTab === 'logic-lab') {
-      document.title = 'Logic Gate Lab — Pi & Pixels Student Portal';
-    } else if (activeTab === 'notes') {
-      document.title = 'Study Hub (Notes) — Pi & Pixels Student Portal';
-    } else if (activeTab === 'pyq-papers') {
-      document.title = 'Board PYQ Papers (2023–2026) — Pi & Pixels Student Portal';
-    } else if (activeTab === 'admin-mcqs') {
-      document.title = 'Upload Practice MCQs — Pi & Pixels Admin';
-    } else if (activeTab === 'admin-pyqs') {
-      document.title = 'Upload PYQ Papers — Pi & Pixels Admin';
-    } else {
-      document.title = 'Student Portal — Pi & Pixels';
-    }
-  }, [activeTab]);
-
   // Load private profile + cloud progress on sign-in
   useEffect(() => {
     if (!authUser || !db) {
@@ -225,6 +209,25 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     isAdmin && adminPreviewClassId ? adminPreviewClassId : profile?.classId;
 
   const showPyqPapersTab = PYQ_SUPPORTED_CLASSES.includes(effectiveClassId);
+
+  // Keep browser tab title synced with the active portal workspace
+  useEffect(() => {
+    if (activeTab === 'logic-lab') {
+      document.title = 'Logic Gate Lab — Pi & Pixels Student Portal';
+    } else if (activeTab === 'notes') {
+      document.title = 'Study Hub (Notes) — Pi & Pixels Student Portal';
+    } else if (activeTab === 'pyq-papers') {
+      document.title = isBoardPyqClass(effectiveClassId)
+        ? 'Board PYQ Papers (2023–2026) — Pi & Pixels Student Portal'
+        : 'Sample Papers — Pi & Pixels Student Portal';
+    } else if (activeTab === 'admin-mcqs') {
+      document.title = 'Upload Practice MCQs — Pi & Pixels Admin';
+    } else if (activeTab === 'admin-pyqs') {
+      document.title = 'Upload PYQ & Sample Papers — Pi & Pixels Admin';
+    } else {
+      document.title = 'Student Portal — Pi & Pixels';
+    }
+  }, [activeTab, effectiveClassId]);
 
   // If class switches away from Class 10 / 12 while viewing pyq-papers, bounce back to dashboard cleanly
   useEffect(() => {
@@ -502,7 +505,11 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'practice', label: 'Practice MCQs', icon: CheckSquare },
     ...(showPyqPapersTab
-      ? [{ id: 'pyq-papers', label: 'Board PYQ Papers', icon: FileText, pill: '23–26' }]
+      ? [
+          isBoardPyqClass(effectiveClassId)
+            ? { id: 'pyq-papers', label: 'Board PYQ Papers', icon: FileText, pill: '23–26' }
+            : { id: 'pyq-papers', label: 'Sample Papers', icon: FileText, pill: 'Mock' },
+        ]
       : []),
     { id: 'tests', label: 'Digital Tests', icon: FileSpreadsheet },
     { id: 'content', label: 'Content & Videos', icon: Video },
@@ -515,7 +522,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
       ? [
           { id: 'admin', label: 'Admin Center', icon: Shield },
           { id: 'admin-mcqs', label: 'Upload Practice MCQs', icon: FileJson },
-          { id: 'admin-pyqs', label: 'Upload PYQ Papers', icon: FileUp },
+          { id: 'admin-pyqs', label: 'Upload PYQ / Sample', icon: FileUp },
         ]
       : []),
   ];

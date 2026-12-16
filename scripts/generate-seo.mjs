@@ -34,7 +34,20 @@ const getCodeTitle = (block) => {
   return block.codeTitle || 'Code Example';
 };
 
-// Render semantic, crawlable HTML for Googlebot (replaced cleanly when React mounts)
+// Injects crawlable SEO HTML into <noscript id="seo-fallback"> (never inside #root,
+// so visitors always see the branded Pi Boot Loader instead of unstyled fallback text).
+const injectSeoNoscript = (html, seoBodyHtml) => {
+  const noscriptTag = `<noscript id="seo-fallback">${seoBodyHtml}</noscript>`;
+  if (/<noscript\s+id=["']seo-fallback["'][^>]*>[\s\S]*?<\/noscript>/i.test(html)) {
+    return html.replace(
+      /<noscript\s+id=["']seo-fallback["'][^>]*>[\s\S]*?<\/noscript>/i,
+      () => noscriptTag
+    );
+  }
+  return html.replace(/<\/body>/i, () => `    ${noscriptTag}\n  </body>`);
+};
+
+// Render semantic, crawlable HTML for non-JS crawlers
 const renderSubtopicHtml = (cls, topic, subtopic, canonicalUrl) => {
   const h1 = subtopic.seo?.h1 || `${subtopic.title} — ${cls.board} ${cls.label} Computer Science`;
   const introDesc =
@@ -213,7 +226,7 @@ const injectSeoIntoTemplate = (
   // Normalize any relative ./assets/ paths so nested /notes/.../ folders always resolve cleanly
   let html = template
     .replace(/(src|href)="\.\/assets\//g, '$1="/assets/')
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+    .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(title)}</title>`);
 
   // Strip homepage meta, OG, Twitter, canonical, and JSON-LD tags so subpages never inherit duplicates
   html = html
@@ -240,8 +253,8 @@ const injectSeoIntoTemplate = (
     .filter(Boolean)
     .join('\n    ');
 
-  html = html.replace('</head>', `    ${metaTags}\n  </head>`);
-  html = html.replace(/<div id="root">\s*<\/div>/i, `<div id="root">${bodyHtml}</div>`);
+  html = html.replace('</head>', () => `    ${metaTags}\n  </head>`);
+  html = injectSeoNoscript(html, bodyHtml);
   return html;
 };
 
@@ -275,15 +288,12 @@ async function run() {
     { loc: `${SITE_URL}/notes/`, priority: '0.9', changefreq: 'weekly' },
   ];
 
-  // Include standalone public landing page (school.html) and inject crawlable fallback HTML
+  // Include standalone public landing page (school.html) and inject crawlable <noscript> fallback HTML
   const schoolPath = path.join(DIST_DIR, 'school.html');
   try {
     await fs.access(schoolPath);
     const schoolRaw = await fs.readFile(schoolPath, 'utf8');
-    const updatedSchoolHtml = schoolRaw.replace(
-      /<div id="root">\s*<\/div>/i,
-      `<div id="root">${renderSchoolFallbackHtml()}</div>`
-    );
+    const updatedSchoolHtml = injectSeoNoscript(schoolRaw, renderSchoolFallbackHtml());
     await fs.writeFile(schoolPath, updatedSchoolHtml, 'utf8');
     sitemapUrls.push({ loc: `${SITE_URL}/school.html`, priority: '0.85', changefreq: 'weekly' });
   } catch {
@@ -426,11 +436,8 @@ async function run() {
     }
   }
 
-  // 3. Inject crawlable semantic fallback HTML into dist/index.html (replaced instantly when React mounts)
-  const updatedHomeHtml = template.replace(
-    /<div id="root">\s*<\/div>/i,
-    `<div id="root">${renderHomeFallbackHtml(SYLLABUS)}</div>`
-  );
+  // 3. Inject crawlable semantic fallback HTML into <noscript id="seo-fallback"> in dist/index.html
+  const updatedHomeHtml = injectSeoNoscript(template, renderHomeFallbackHtml(SYLLABUS));
   await fs.writeFile(templatePath, updatedHomeHtml, 'utf8');
 
   // 4. Write dist/sitemap.xml
@@ -450,7 +457,7 @@ ${sitemapUrls
 `;
 
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
-  console.log(`✅ SEO build complete: generated ${generatedCount} static HTML pages + homepage/school fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`);
+  console.log(`✅ SEO build complete: generated ${generatedCount} static HTML pages + homepage/school <noscript> fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`);
 }
 
 run().catch((err) => {

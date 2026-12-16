@@ -3,7 +3,11 @@ import MathText from '../MathText';
 import MathBlock from '../MathBlock';
 import DiagramBlock from '../DiagramBlock';
 import KMapBlock from '../KMapBlock';
-import { PYQ_YEARS } from '../../utils/pyqPaperSync';
+import {
+  PYQ_YEARS,
+  CLASS_PAPER_DEFAULTS,
+  isBoardPyqClass,
+} from '../../utils/pyqPaperSync';
 import {
   FileText,
   Eye,
@@ -13,7 +17,6 @@ import {
   Printer,
   Clock,
   Award,
-  BookOpen,
   CheckCircle2,
   Upload,
   Lock,
@@ -25,40 +28,53 @@ const PortalPyqPapers = ({
   isAdmin = false,
   onOpenAdminUpload = null,
 }) => {
-  const isClass10 = classId === 'class-10';
-  const boardName = isClass10 ? 'ICSE' : 'ISC';
-  const subjectTitle = isClass10
-    ? 'Computer Applications (Code 86)'
-    : 'Computer Science — Paper 1 Theory (Code 868)';
+  const isPyqMode = isBoardPyqClass(classId);
+  const classInfo = CLASS_PAPER_DEFAULTS[classId] || CLASS_PAPER_DEFAULTS['class-10'];
+  const boardName = classInfo.board;
 
+  const classPapers = useMemo(
+    () => papers.filter((p) => p && p.classId === classId),
+    [papers, classId]
+  );
+
+  // PYQ Mode: map papers by Year (2023–2026)
   const papersByYear = useMemo(() => {
     const map = new Map();
-    papers.forEach((p) => {
-      if (p && p.classId === classId) {
-        map.set(Number(p.year), p);
-      }
+    if (!isPyqMode) return map;
+    classPapers.forEach((p) => {
+      map.set(Number(p.year), p);
     });
     return map;
-  }, [papers, classId]);
+  }, [classPapers, isPyqMode]);
 
-  // Default to the latest available year (e.g. 2026 if uploaded, otherwise 2023)
-  const defaultYear = useMemo(() => {
-    const firstAvailable = PYQ_YEARS.find((y) => papersByYear.has(y));
-    return firstAvailable || PYQ_YEARS[0];
-  }, [papersByYear]);
+  const [selectedYear, setSelectedYear] = useState(
+    () => PYQ_YEARS.find((y) => papersByYear.has(y)) || PYQ_YEARS[0]
+  );
+  const [selectedSampleId, setSelectedSampleId] = useState(
+    () => classPapers[0]?.id || null
+  );
 
-  const [selectedYear, setSelectedYear] = useState(defaultYear);
   const [revealedSolutions, setRevealedSolutions] = useState({});
   const [copiedKey, setCopiedKey] = useState(null);
 
-  // When switching between Class 10 and Class 12 (e.g., Admin preview), reset to latest available paper
+  // Reset active selection cleanly when switching classes (e.g., Admin Preview switcher)
   useEffect(() => {
-    const nextDefault = PYQ_YEARS.find((y) => papersByYear.has(y)) || PYQ_YEARS[0];
-    setSelectedYear(nextDefault);
+    if (isPyqMode) {
+      const nextYr = PYQ_YEARS.find((y) => papersByYear.has(y)) || PYQ_YEARS[0];
+      setSelectedYear(nextYr);
+    } else {
+      setSelectedSampleId((prev) =>
+        prev && classPapers.some((p) => p.id === prev)
+          ? prev
+          : classPapers[0]?.id || null
+      );
+    }
     setRevealedSolutions({});
-  }, [classId, papersByYear]);
+  }, [classId, isPyqMode, papersByYear, classPapers]);
 
-  const activePaper = papersByYear.get(selectedYear) || null;
+  const activePaper = isPyqMode
+    ? papersByYear.get(selectedYear) || null
+    : classPapers.find((p) => p.id === selectedSampleId) || classPapers[0] || null;
 
   // Collect all solution keys for the active paper to power Reveal All / Hide All
   const allSolutionKeys = useMemo(() => {
@@ -116,7 +132,7 @@ const PortalPyqPapers = ({
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            Board Solution
+            {isPyqMode ? 'Board Solution' : 'Model Solution'}
           </span>
         </div>
 
@@ -232,7 +248,7 @@ const PortalPyqPapers = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Year Selector & Exam Controls Bar */}
+      {/* Top Paper Selector & Exam Controls Bar */}
       <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-sm space-y-4 print:hidden">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -242,14 +258,16 @@ const PortalPyqPapers = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
-                  {boardName} Board PYQ Question Papers (2023–2026)
+                  {isPyqMode
+                    ? `${boardName} Board PYQ Question Papers (2023–2026)`
+                    : `${classInfo.label} (${boardName}) Sample Question Papers`}
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-extrabold">
-                  {isClass10 ? 'Class 10 • 100 Marks' : 'Class 12 • 70 Marks'}
+                  {classInfo.label} • {activePaper?.maxMarks || classInfo.maxMarks} Marks
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                {subjectTitle} • Presented in authentic CISCE board exam sheet format. All solutions stay hidden until you click <strong>Show Solution</strong>.
+                {activePaper?.subject || classInfo.subject} • Presented in authentic {boardName} exam sheet format. All solutions stay hidden until you click <strong>Show Solution</strong>.
               </p>
             </div>
           </div>
@@ -261,50 +279,89 @@ const PortalPyqPapers = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-xs transition-colors"
             >
               <Upload className="h-3.5 w-3.5 text-sky-300" />
-              Upload / Edit PYQ JSON
+              {isPyqMode ? 'Upload / Edit PYQ JSON' : 'Upload Sample Paper JSON'}
             </button>
           )}
         </div>
 
-        {/* Year Switcher Tabs (2026 -> 2023) */}
+        {/* Switcher Row: Year Tabs (Class 10/12) OR Sample Paper Tabs (Class 8/9/11) */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
           <div className="flex flex-wrap items-center gap-2">
-            {PYQ_YEARS.map((yr) => {
-              const hasPaper = papersByYear.has(yr);
-              const active = selectedYear === yr;
-              return (
-                <button
-                  key={yr}
-                  type="button"
-                  onClick={() => {
-                    setSelectedYear(yr);
-                    setRevealedSolutions({});
-                  }}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all ${
-                    active
-                      ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
-                      : hasPaper
-                      ? 'bg-white border-gray-200 text-gray-800 hover:border-blue-300 hover:bg-blue-50/50'
-                      : 'bg-gray-50 border-dashed border-gray-300 text-gray-500 hover:bg-gray-100'
-                  }`}
-                >
-                  <span>
-                    {boardName} {yr}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${
+            {isPyqMode ? (
+              PYQ_YEARS.map((yr) => {
+                const hasPaper = papersByYear.has(yr);
+                const active = selectedYear === yr;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => {
+                      setSelectedYear(yr);
+                      setRevealedSolutions({});
+                    }}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all ${
                       active
-                        ? 'bg-white/20 text-white'
+                        ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
                         : hasPaper
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-gray-200 text-gray-600'
+                        ? 'bg-white border-gray-200 text-gray-800 hover:border-blue-300 hover:bg-blue-50/50'
+                        : 'bg-gray-50 border-dashed border-gray-300 text-gray-500 hover:bg-gray-100'
                     }`}
                   >
-                    {hasPaper ? 'Ready' : 'Soon'}
-                  </span>
-                </button>
-              );
-            })}
+                    <span>
+                      {boardName} {yr}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : hasPaper
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-gray-200 text-gray-600'
+                      }`}
+                    >
+                      {hasPaper ? 'Ready' : 'Soon'}
+                    </span>
+                  </button>
+                );
+              })
+            ) : classPapers.length > 0 ? (
+              classPapers.map((p, idx) => {
+                const active = activePaper?.id === p.id;
+                const label = p.shortLabel || `Sample Paper ${p.paperNumber || idx + 1}`;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSampleId(p.id);
+                      setRevealedSolutions({});
+                    }}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all ${
+                      active
+                        ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
+                        : 'bg-white border-gray-200 text-gray-800 hover:border-blue-300 hover:bg-blue-50/50'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    {p.term && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                        }`}
+                      >
+                        {p.term}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            ) : (
+              <span className="text-xs font-bold text-gray-500">
+                No sample papers published yet for {classInfo.label}.
+              </span>
+            )}
           </div>
 
           {activePaper && (
@@ -363,17 +420,21 @@ const PortalPyqPapers = ({
         )}
       </div>
 
-      {/* Empty State if Selected Year Paper Not Yet Uploaded */}
+      {/* Empty State */}
       {!activePaper ? (
         <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-10 text-center space-y-3 shadow-xs">
           <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
             <Lock className="h-6 w-6" />
           </div>
           <h3 className="text-lg font-extrabold text-gray-900">
-            {boardName} {selectedYear} Board Question Paper — Uploading Soon
+            {isPyqMode
+              ? `${boardName} ${selectedYear} Board Question Paper — Uploading Soon`
+              : `${classInfo.label} (${boardName}) Sample Papers — Coming Soon`}
           </h3>
           <p className="text-sm text-gray-600 max-w-md mx-auto">
-            We only publish verified, official CISCE board papers verbatim. Select another available year above (like <strong>ICSE 2023</strong>) to practice now.
+            {isPyqMode
+              ? 'We only publish verified, official CISCE board papers verbatim. Select another available year above to practice now.'
+              : `Full-length ${classInfo.label} ${boardName} pattern Sample Question Papers with hidden model solutions will appear right here as soon as Subhasis Sir publishes them.`}
           </p>
           {isAdmin && onOpenAdminUpload && (
             <div className="pt-2">
@@ -383,19 +444,21 @@ const PortalPyqPapers = ({
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-extrabold shadow-sm"
               >
                 <Upload className="h-4 w-4" />
-                Upload {boardName} {selectedYear} Paper JSON Now
+                {isPyqMode
+                  ? `Upload ${boardName} ${selectedYear} Paper JSON Now`
+                  : `Upload ${classInfo.label} Sample Paper JSON Now`}
               </button>
             </div>
           )}
         </div>
       ) : (
-        /* Authentic CISCE Board Examination Paper Sheet */
+        /* Authentic CISCE Exam Paper Sheet */
         <article className="bg-white rounded-2xl border-2 border-slate-300 shadow-md overflow-hidden print:border-0 print:shadow-none">
-          {/* Official CISCE Exam Paper Masthead */}
+          {/* Official Exam Paper Masthead */}
           <header className="px-6 sm:px-10 py-7 sm:py-8 border-b-2 border-slate-900 bg-slate-50/70 space-y-5">
-            <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-600 uppercase tracking-wider">
+            <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-600 uppercase tracking-wider gap-2">
               <span>{activePaper.paperCode}</span>
-              <span>{activePaper.examTitle}</span>
+              <span className="text-right">{activePaper.examTitle}</span>
             </div>
 
             <div className="text-center space-y-1.5">
@@ -414,7 +477,7 @@ const PortalPyqPapers = ({
               </div>
             </div>
 
-            {/* Official Boxed Reading-Time & Exam Instructions */}
+            {/* Boxed Reading-Time & Exam Instructions */}
             <div className="rounded-xl border border-slate-300 bg-white p-4 sm:p-5 space-y-1.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed font-serif">
               {(activePaper.instructions || []).map((line, i) => (
                 <p key={i} className={i === 1 ? 'italic font-semibold text-slate-900' : ''}>
@@ -466,7 +529,6 @@ const PortalPyqPapers = ({
                         key={q.id}
                         className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xs"
                       >
-                        {/* Question Header */}
                         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                           <div>
                             <h3 className="text-base sm:text-lg font-black text-slate-950 font-serif">
@@ -485,7 +547,6 @@ const PortalPyqPapers = ({
                           )}
                         </div>
 
-                        {/* Top-level Question Prompt (e.g., Section B Programming Questions) */}
                         {q.prompt && (
                           <div className="text-sm sm:text-[15px] text-slate-800 leading-relaxed">
                             <MathText text={q.prompt} />
@@ -528,7 +589,7 @@ const PortalPyqPapers = ({
                         {q.diagram && <DiagramBlock diagram={q.diagram} />}
                         {q.kmap && <KMapBlock kmap={q.kmap} />}
 
-                        {/* Sub-Questions List (e.g. Question 1 (i)-(xx), Question 2 (i)-(x)) */}
+                        {/* Sub-Questions List */}
                         {hasSub && (
                           <div className="divide-y divide-slate-100">
                             {q.subQuestions.map((sq) => {
@@ -597,7 +658,6 @@ const PortalPyqPapers = ({
                                     </div>
                                   )}
 
-                                  {/* MCQ Options Grid (highlights correct answer ONLY when revealed) */}
                                   {Array.isArray(sq.options) && sq.options.length > 0 && (
                                     <div className="ml-6 sm:ml-8 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                       {sq.options.map((opt, oi) => {
@@ -624,7 +684,6 @@ const PortalPyqPapers = ({
                                     </div>
                                   )}
 
-                                  {/* Individual Sub-Question Show / Hide Solution Button */}
                                   {sq.solution && (
                                     <div className="ml-6 sm:ml-8 pt-1">
                                       <button
@@ -656,7 +715,7 @@ const PortalPyqPapers = ({
                           </div>
                         )}
 
-                        {/* Whole-Question Show / Hide Solution Button (for Section B/C Programs) */}
+                        {/* Whole-Question Show / Hide Solution Button */}
                         {!hasSub && q.solution && (
                           <div className="pt-2">
                             <button
@@ -670,11 +729,11 @@ const PortalPyqPapers = ({
                             >
                               {qRevealed ? (
                                 <>
-                                  <EyeOff className="h-4 w-4" /> Hide Solution &amp; VDT
+                                  <EyeOff className="h-4 w-4" /> Hide Solution
                                 </>
                               ) : (
                                 <>
-                                  <Eye className="h-4 w-4" /> Show Complete Solution &amp; VDT
+                                  <Eye className="h-4 w-4" /> Show Complete Solution
                                 </>
                               )}
                             </button>
@@ -689,7 +748,7 @@ const PortalPyqPapers = ({
               </section>
             ))}
 
-            {/* Authentic End-of-Paper Footer */}
+            {/* End-of-Paper Footer */}
             <footer className="pt-6 border-t-2 border-slate-900 text-center space-y-1 text-xs text-slate-500 font-serif">
               <p className="font-bold text-slate-800 uppercase tracking-widest">
                 — End of Question Paper ({activePaper.paperCode}) —

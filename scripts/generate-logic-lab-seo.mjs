@@ -22,6 +22,8 @@ if (!fs.existsSync(templatePath)) {
 
 const baseHtml = fs.readFileSync(templatePath, 'utf8');
 
+const safeJsonLd = (obj) => JSON.stringify(obj).replace(/<\//g, '<\\/');
+
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -83,19 +85,21 @@ const jsonLd = [
 ];
 
 const seoHeadTags = `
-  <title>${TITLE}</title>
-  <meta name="description" content="${DESCRIPTION}" />
-  <meta name="keywords" content="${KEYWORDS}" />
-  <link rel="canonical" href="${CANONICAL_URL}" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Pi &amp; Pixels" />
-  <meta property="og:title" content="${TITLE}" />
-  <meta property="og:description" content="${DESCRIPTION}" />
-  <meta property="og:url" content="${CANONICAL_URL}" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${TITLE}" />
-  <meta name="twitter:description" content="${DESCRIPTION}" />
-  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+    <title>${TITLE}</title>
+    <meta name="description" content="${DESCRIPTION}" />
+    <meta name="keywords" content="${KEYWORDS}" />
+    <link rel="canonical" href="${CANONICAL_URL}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pi &amp; Pixels" />
+    <meta property="og:title" content="${TITLE}" />
+    <meta property="og:description" content="${DESCRIPTION}" />
+    <meta property="og:url" content="${CANONICAL_URL}" />
+    <meta property="og:image" content="${SITE_URL}/logo.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="${TITLE}" />
+    <meta name="twitter:description" content="${DESCRIPTION}" />
+    <meta name="twitter:image" content="${SITE_URL}/logo.png" />
+    <script type="application/ld+json">${safeJsonLd(jsonLd)}</script>
 `;
 
 const crawlableFallbackHtml = `
@@ -115,13 +119,27 @@ const crawlableFallbackHtml = `
   </main>
 `;
 
-// Replace existing <title> & <meta name="description"> cleanly, then inject SEO head + crawlable root body
+// Strip inherited homepage head metadata, normalize asset paths, inject Logic Lab head tags,
+// and place crawlable fallback HTML strictly inside <noscript id="seo-fallback"> (never inside #root)
 let outputHtml = baseHtml
-  .replace(/<title>[\s\S]*?<\/title>/i, '')
-  .replace(/<meta\s+name=["']description["'][^>]*>/i, '')
-  .replace(/<link\s+rel=["']canonical["'][^>]*>/i, '')
-  .replace('</head>', `${seoHeadTags}\n</head>`)
-  .replace('<div id="root"></div>', `<div id="root">${crawlableFallbackHtml}</div>`);
+  .replace(/(src|href)="\.\/assets\//g, '$1="/assets/')
+  .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
+  .replace(/<meta\s+name=["'](?:description|keywords)["'][^>]*>\s*/gi, '')
+  .replace(/<meta\s+property=["']og:[^"']+["'][^>]*>\s*/gi, '')
+  .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>\s*/gi, '')
+  .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, '')
+  .replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, '')
+  .replace('</head>', () => `${seoHeadTags}\n  </head>`);
+
+const noscriptTag = `<noscript id="seo-fallback">${crawlableFallbackHtml}</noscript>`;
+if (/<noscript\s+id=["']seo-fallback["'][^>]*>[\s\S]*?<\/noscript>/i.test(outputHtml)) {
+  outputHtml = outputHtml.replace(
+    /<noscript\s+id=["']seo-fallback["'][^>]*>[\s\S]*?<\/noscript>/i,
+    () => noscriptTag
+  );
+} else {
+  outputHtml = outputHtml.replace(/<\/body>/i, () => `    ${noscriptTag}\n  </body>`);
+}
 
 const outDir = path.join(distDir, 'logic-lab');
 fs.mkdirSync(outDir, { recursive: true });
@@ -135,7 +153,7 @@ if (fs.existsSync(sitemapPath)) {
   if (!xml.includes(CANONICAL_URL)) {
     const today = new Date().toISOString().slice(0, 10);
     const entry = `  <url>\n    <loc>${CANONICAL_URL}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>\n</urlset>`;
-    const updatedXml = xml.replace('</urlset>', entry);
+    const updatedXml = xml.replace('</urlset>', () => entry);
     fs.writeFileSync(sitemapPath, updatedXml, 'utf8');
     console.log('[logic-lab-seo] Added /logic-lab/ to dist/sitemap.xml');
   } else {
