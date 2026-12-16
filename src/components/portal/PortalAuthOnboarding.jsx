@@ -42,7 +42,7 @@ export const validateIndianPhone = (rawInput = '') => {
   return { valid: true, phone: digits, error: '' };
 };
 
-export const PortalLoginGate = ({ onBackHome }) => {
+export const PortalLoginGate = ({ onBackHome, isAppMode = false }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -65,14 +65,16 @@ export const PortalLoginGate = ({ onBackHome }) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 flex flex-col justify-between p-4 sm:p-8 text-white">
-      <div className="max-w-6xl w-full mx-auto flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBackHome}
-          className="inline-flex items-center gap-2 text-blue-200 hover:text-white text-sm font-semibold transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to Pi &amp; Pixels Home
-        </button>
+      <div className="max-w-6xl w-full mx-auto flex items-center justify-between min-h-[24px]">
+        {!isAppMode && onBackHome && (
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-2 text-blue-200 hover:text-white text-sm font-semibold transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Pi &amp; Pixels Home
+          </button>
+        )}
       </div>
 
       <div className="max-w-md w-full mx-auto my-8 bg-white text-gray-900 rounded-3xl shadow-2xl overflow-hidden border border-blue-200/30">
@@ -120,6 +122,19 @@ export const PortalLoginGate = ({ onBackHome }) => {
             </svg>
             {loading ? 'Connecting to Google...' : 'Continue with Google'}
           </button>
+
+          <p className="text-center text-[11px] text-gray-500">
+            By continuing, you agree to our{' '}
+            <a
+              href="/privacy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 hover:underline font-semibold"
+            >
+              Privacy Policy
+            </a>
+            .
+          </p>
         </div>
       </div>
 

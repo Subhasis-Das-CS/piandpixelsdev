@@ -8,9 +8,25 @@ import {
   getAvatarById,
 } from '../../data/portalConfig';
 import { validateIndianPhone } from './PortalAuthOnboarding';
-import { Check, Save, ShieldCheck, Trophy, Lock, Sparkles, Flame } from 'lucide-react';
+import {
+  Check,
+  Save,
+  ShieldCheck,
+  Trophy,
+  Lock,
+  Sparkles,
+  Flame,
+  Trash2,
+  AlertTriangle,
+} from 'lucide-react';
 
-const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
+const PortalProfileBadges = ({
+  profile,
+  metrics,
+  isAdmin = false,
+  onUpdateProfile,
+  onDeleteAccount,
+}) => {
   const [name, setName] = useState(profile.name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [classId, setClassId] = useState(profile.classId || 'class-10');
@@ -19,6 +35,12 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
 
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+
+  // Account Deletion Confirmation State (Required for Google Play Store Policy)
+  const [showDeleteBox, setShowDeleteBox] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const activeAvatar = getAvatarById(avatarId);
 
@@ -54,6 +76,29 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
       setStatusMsg({ type: 'error', text: 'Could not save changes. Please try again.' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!onDeleteAccount) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError('Please type DELETE in capital letters to confirm.');
+      return;
+    }
+    setDeleteError('');
+    setDeleting(true);
+    try {
+      await onDeleteAccount();
+    } catch (err) {
+      console.error('Account deletion failed:', err);
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setDeleteError('Google re-verification was cancelled. Please try again to confirm deletion.');
+      } else {
+        setDeleteError(
+          err?.message || 'Could not delete account right now. Please email piandpixels@gmail.com.'
+        );
+      }
+      setDeleting(false);
     }
   };
 
@@ -276,7 +321,7 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
         </div>
       </div>
 
-      {/* Bottom Section: Achievement Badges Showcase */}
+      {/* Achievement Badges Showcase */}
       <section className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -326,6 +371,93 @@ const PortalProfileBadges = ({ profile, metrics, onUpdateProfile }) => {
           })}
         </div>
       </section>
+
+      {/* Account Privacy & Self-Service Deletion (Play Store Policy Compliant) */}
+      {!isAdmin && onDeleteAccount && (
+        <section className="bg-white rounded-2xl border border-rose-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-rose-950">
+                  Delete Account &amp; Personal Data
+                </h3>
+                <p className="text-xs text-gray-600 mt-0.5">
+                  Permanently deletes your profile, phone number, leaderboard card, XP, and saved MCQ progress. This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {!showDeleteBox && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteBox(true);
+                  setDeleteError('');
+                  setDeleteConfirmText('');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-extrabold transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete My Account
+              </button>
+            )}
+          </div>
+
+          {showDeleteBox && (
+            <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-4 space-y-3">
+              <p className="text-xs font-semibold text-rose-900">
+                Type <code className="px-1.5 py-0.5 rounded bg-white border border-rose-300 font-mono">DELETE</code> below to permanently erase your account. You may be asked to verify via Google Sign-In.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => {
+                    setDeleteConfirmText(e.target.value);
+                    if (deleteError) setDeleteError('');
+                  }}
+                  placeholder="Type DELETE to confirm"
+                  className="flex-1 px-3.5 py-2 rounded-xl border border-rose-300 bg-white text-sm font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-rose-500"
+                />
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-extrabold disabled:opacity-60"
+                >
+                  {deleting ? 'Deleting...' : 'Permanently Delete Account'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => {
+                    setShowDeleteBox(false);
+                    setDeleteError('');
+                  }}
+                  className="px-4 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+              </div>
+              {deleteError && (
+                <p className="text-xs font-bold text-rose-700">{deleteError}</p>
+              )}
+            </div>
+          )}
+
+          <div className="pt-1 text-[11px] text-gray-500 flex flex-wrap gap-4">
+            <a href="/privacy/" target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:underline font-semibold">
+              Privacy Policy
+            </a>
+            <a href="/delete-account/" target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:underline font-semibold">
+              Account Deletion Policy
+            </a>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

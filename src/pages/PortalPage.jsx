@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import {
+  onAuthStateChanged,
+  signOut,
+  deleteUser,
+  GoogleAuthProvider,
+  reauthenticateWithPopup,
+} from 'firebase/auth';
+import { collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PiLoader from '../components/portal/PiLoader';
 import PiLogoMark from '../components/PiLogoMark';
@@ -19,6 +25,7 @@ import {
 } from '../utils/pyqPaperSync';
 import { STATIC_PYQ_PAPERS } from '../data/pyqPapersData';
 import { PortalLoginGate, PortalOnboardingForm } from '../components/portal/PortalAuthOnboarding';
+import { isInstalledPortalApp } from '../utils/appMode';
 import PortalPracticeArena from '../components/portal/PortalPracticeArena';
 import PortalDashboard from '../components/portal/PortalDashboard';
 import PortalProfileBadges from '../components/portal/PortalProfileBadges';
@@ -59,6 +66,7 @@ import {
 } from 'lucide-react';
 
 const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
+  const isAppMode = isInstalledPortalApp();
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [adminPreviewClassId, setAdminPreviewClassId] = useState(null);
@@ -471,6 +479,61 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     setCloudPyqPapers([]);
   };
 
+  const handleDeleteAccount = async () => {
+    if (!authUser || !db) return;
+    if (authUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+      throw new Error('The Admin account cannot be deleted from inside the Student Portal.');
+    }
+
+    const uid = authUser.uid;
+
+    // Cancel any pending debounced progress sync so deleted documents are never recreated
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+
+    // Reauthenticate with Google first if the session is older than 4 minutes
+    const lastSignInMs = authUser.metadata?.lastSignInTime
+      ? new Date(authUser.metadata.lastSignInTime).getTime()
+      : 0;
+    if (!lastSignInMs || Date.now() - lastSignInMs > 4 * 60 * 1000) {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await reauthenticateWithPopup(authUser, provider);
+    }
+
+    // Remove student's private profile, public leaderboard card, and practice progress
+    await Promise.all([
+      deleteDoc(doc(db, 'users', uid)),
+      deleteDoc(doc(db, 'public_profiles', uid)),
+      deleteDoc(doc(db, 'practice_progress', uid)),
+    ]);
+
+    // Permanently remove Firebase Auth account
+    try {
+      await deleteUser(authUser);
+    } catch (err) {
+      if (err?.code === 'auth/requires-recent-login') {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        await reauthenticateWithPopup(authUser, provider);
+        await deleteUser(authUser);
+      } else {
+        throw err;
+      }
+    }
+
+    setAdminPreviewClassId(null);
+    setProfile(null);
+    setAnswers({});
+    setBookmarks({});
+    setActivityLog([]);
+    setCloudPracticeTopics([]);
+    setCloudPyqPapers([]);
+  };
+
+
   if (!authReady || profileLoading) {
     return (
       <PiLoader
@@ -484,7 +547,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   }
 
   if (!authUser) {
-    return <PortalLoginGate onBackHome={onBackHome} />;
+    return <PortalLoginGate onBackHome={onBackHome} isAppMode={isAppMode} />;
   }
 
   if (!profile) {
@@ -625,13 +688,15 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-1.5">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Main Website
-          </button>
+          {!isAppMode && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Main Website
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSignOut}
@@ -839,7 +904,9 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
             <PortalProfileBadges
               profile={profile}
               metrics={metrics}
+              isAdmin={isAdmin}
               onUpdateProfile={handleUpdateProfile}
+              onDeleteAccount={handleDeleteAccount}
             />
           )}
 
