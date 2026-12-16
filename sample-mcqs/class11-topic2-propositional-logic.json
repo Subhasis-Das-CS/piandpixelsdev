@@ -1,0 +1,401 @@
+{
+  "id": "c11-propositional-logic",
+  "classId": "class-11",
+  "board": "All",
+  "order": 2,
+  "title": "Propositional Logic, Boolean Algebra & Logic Hardware",
+  "shortTitle": "Propositional Logic",
+  "description": "Propositions, connectives, truth tables, tautology/contradiction, converse/inverse/contrapositive, syllogisms, Boolean laws, NAND/NOR universal gates, Half/Full Adders & Subtractors.",
+  "questions": [
+    {
+      "id": "C11-PL-01",
+      "number": 1,
+      "question": "Which of the following sentences is a valid mathematical proposition?",
+      "options": [
+        "Close the door immediately.",
+        "5 + 3 = 8",
+        "How are you today?",
+        "x + 4 = 10"
+      ],
+      "correctIndex": 1,
+      "explanation": "A proposition is a declarative statement that is unambiguously either TRUE or FALSE. '5 + 3 = 8' is definitively TRUE, whereas imperatives, questions, and open sentences with an unbound variable x are not propositions."
+    },
+    {
+      "id": "C11-PL-02",
+      "number": 2,
+      "question": "A compound proposition that evaluates to TRUE for EVERY possible truth assignment of its variables is called a:",
+      "options": [
+        "Contradiction",
+        "Tautology",
+        "Contingency",
+        "Syllogism"
+      ],
+      "correctIndex": 1,
+      "explanation": "A Tautology is always TRUE (e.g., p ∨ ¬p). A Contradiction is always FALSE (e.g., p ∧ ¬p), and a Contingency is TRUE for some assignments and FALSE for others."
+    },
+    {
+      "id": "C11-PL-03",
+      "number": 3,
+      "question": "The compound proposition (p ∧ ¬p) is a classic example of a:",
+      "options": [
+        "Tautology",
+        "Contradiction",
+        "Contingency",
+        "Biconditional"
+      ],
+      "correctIndex": 1,
+      "explanation": "A statement and its negation cannot both be true simultaneously, so p ∧ ¬p is always FALSE (a Contradiction)."
+    },
+    {
+      "id": "C11-PL-04",
+      "number": 4,
+      "question": "For a conditional statement p ⇒ q, what are its Converse, Inverse, and Contrapositive respectively?",
+      "options": [
+        "q ⇒ p,   ¬p ⇒ ¬q,   ¬q ⇒ ¬p",
+        "¬p ⇒ ¬q,   q ⇒ p,   ¬q ⇒ ¬p",
+        "¬q ⇒ ¬p,   q ⇒ p,   ¬p ⇒ ¬q",
+        "q ⇒ p,   ¬q ⇒ ¬p,   ¬p ⇒ ¬q"
+      ],
+      "correctIndex": 0,
+      "explanation": "For p ⇒ q: Converse swaps them (q ⇒ p), Inverse negates both (¬p ⇒ ¬q), and Contrapositive swaps and negates both (¬q ⇒ ¬p)."
+    },
+    {
+      "id": "C11-PL-05",
+      "number": 5,
+      "question": "Which derived conditional is ALWAYS logically equivalent to the original implication p ⇒ q?",
+      "options": [
+        "Converse (q ⇒ p)",
+        "Inverse (¬p ⇒ ¬q)",
+        "Contrapositive (¬q ⇒ ¬p)",
+        "Conjunction (p ∧ q)"
+      ],
+      "correctIndex": 2,
+      "explanation": "An implication (p ⇒ q) is always logically equivalent to its Contrapositive (¬q ⇒ ¬p), while the Converse and Inverse are equivalent to each other."
+    },
+    {
+      "id": "C11-PL-06",
+      "number": 6,
+      "question": "Which disjunction expression is logically equivalent to the implication p ⇒ q?",
+      "options": [
+        "p ∨ ¬q",
+        "¬p ∨ q",
+        "¬p ∧ q",
+        "p ∧ ¬q"
+      ],
+      "correctIndex": 1,
+      "explanation": "p ⇒ q is FALSE only when p is TRUE and q is FALSE, which matches the exact truth table of ¬p ∨ q."
+    },
+    {
+      "id": "C11-PL-07",
+      "number": 7,
+      "question": "The biconditional statement p ⇔ q is TRUE if and only if:",
+      "options": [
+        "Both p and q are TRUE only",
+        "At least one of p or q is TRUE",
+        "Both p and q have the SAME truth value",
+        "p and q have DIFFERENT truth values"
+      ],
+      "correctIndex": 2,
+      "explanation": "p ⇔ q ≡ (p ⇒ q) ∧ (q ⇒ p) is TRUE when both are TRUE or both are FALSE (same truth value, corresponding to XNOR)."
+    },
+    {
+      "id": "C11-PL-08",
+      "number": 8,
+      "question": "Given premises 'p ⇒ q' and 'p', concluding 'q' is an application of which rule of inference?",
+      "options": [
+        "Modus Tollens",
+        "Modus Ponens",
+        "Disjunctive Syllogism",
+        "Hypothetical Syllogism"
+      ],
+      "correctIndex": 1,
+      "explanation": "Modus Ponens (Law of Detachment): from p ⇒ q and p, we validly infer q."
+    },
+    {
+      "id": "C11-PL-09",
+      "number": 9,
+      "question": "Given premises 'p ⇒ q' and '¬q', concluding '¬p' is known as:",
+      "options": [
+        "Modus Ponens",
+        "Modus Tollens",
+        "Hypothetical Syllogism",
+        "Addition"
+      ],
+      "correctIndex": 1,
+      "explanation": "Modus Tollens denies the consequent (¬q) to validly infer the negation of the antecedent (¬p)."
+    },
+    {
+      "id": "C11-PL-10",
+      "number": 10,
+      "question": "Given premises 'p ⇒ q' and 'q ⇒ r', concluding 'p ⇒ r' is an example of:",
+      "options": [
+        "Disjunctive Syllogism",
+        "Modus Tollens",
+        "Hypothetical Syllogism",
+        "De Morgan's Law"
+      ],
+      "correctIndex": 2,
+      "explanation": "Hypothetical Syllogism (Chain Rule of Logic) chains two implications: (p ⇒ q) ∧ (q ⇒ r) ⇒ (p ⇒ r)."
+    },
+    {
+      "id": "C11-PL-11",
+      "number": 11,
+      "question": "Given premises 'p ∨ q' and '¬p', concluding 'q' represents:",
+      "options": [
+        "Disjunctive Syllogism",
+        "Modus Ponens",
+        "Modus Tollens",
+        "Involution Law"
+      ],
+      "correctIndex": 0,
+      "explanation": "In Disjunctive Syllogism, if either p or q holds and p is false (¬p), then q must be true."
+    },
+    {
+      "id": "C11-PL-12",
+      "number": 12,
+      "question": "How many rows are required in a complete truth table for a compound proposition containing 4 distinct Boolean variables?",
+      "options": [
+        "8",
+        "12",
+        "16",
+        "32"
+      ],
+      "correctIndex": 2,
+      "explanation": "A truth table with n distinct variables requires 2ⁿ rows. For n = 4, 2⁴ = 16 rows."
+    },
+    {
+      "id": "C11-PL-13",
+      "number": 13,
+      "question": "According to the Principle of Duality in Boolean Algebra, what is the dual of the expression:  A · (B + 0) + A' = 1?",
+      "options": [
+        "A + (B · 1) · A' = 0",
+        "(A + (B · 1)) · A' = 0",
+        "A' · (B' + 1) + A = 0",
+        "A + B + 1 = 0"
+      ],
+      "correctIndex": 1,
+      "explanation": "To form the dual, swap · ↔ +, swap 0 ↔ 1, keep variables and complements unchanged, and preserve operator precedence with parentheses: (A + (B · 1)) · A' = 0."
+    },
+    {
+      "id": "C11-PL-14",
+      "number": 14,
+      "question": "By De Morgan's Laws, the complement of (A · B' + C) is equal to:",
+      "options": [
+        "(A' + B) · C'",
+        "A' · B + C'",
+        "(A' + B') · C'",
+        "A' + B + C'"
+      ],
+      "correctIndex": 0,
+      "explanation": "Applying De Morgan's Law step by step: (A·B' + C)' = (A·B')' · C' = (A' + (B')') · C' = (A' + B) · C'."
+    },
+    {
+      "id": "C11-PL-15",
+      "number": 15,
+      "question": "Which Boolean law directly simplifies A + (A · B) to A?",
+      "options": [
+        "Idempotent Law",
+        "Absorption Law",
+        "Distributive Law",
+        "Involution Law"
+      ],
+      "correctIndex": 1,
+      "explanation": "The Absorption Law states A + A·B = A (and its dual A·(A + B) = A), proven via A(1 + B) = A·1 = A."
+    },
+    {
+      "id": "C11-PL-16",
+      "number": 16,
+      "question": "Simplify the Boolean expression:  A + A' · B",
+      "options": [
+        "A · B",
+        "A + B",
+        "A' + B",
+        "B"
+      ],
+      "correctIndex": 1,
+      "explanation": "Using the Distributive Law: A + A'·B = (A + A') · (A + B) = 1 · (A + B) = A + B."
+    },
+    {
+      "id": "C11-PL-17",
+      "number": 17,
+      "question": "Simplify the Boolean expression:  (A + B) · (A + B')",
+      "options": [
+        "B",
+        "A",
+        "A + B",
+        "A · B"
+      ],
+      "correctIndex": 1,
+      "explanation": "Factoring out A via the Distributive Law: (A + B)(A + B') = A + (B · B') = A + 0 = A."
+    },
+    {
+      "id": "C11-PL-18",
+      "number": 18,
+      "question": "According to the Consensus Theorem, the expression  AB + A'C + BC  simplifies to:",
+      "options": [
+        "AB + BC",
+        "AB + A'C",
+        "A'C + BC",
+        "A + B + C"
+      ],
+      "correctIndex": 1,
+      "explanation": "In AB + A'C + BC, the term BC is the redundant consensus term (since BC = BC(A + A') = ABC + A'BC, already absorbed by AB and A'C), leaving AB + A'C."
+    },
+    {
+      "id": "C11-PL-19",
+      "number": 19,
+      "question": "Which pair of logic gates are called Universal Gates because any Boolean circuit can be built using only one of them?",
+      "options": [
+        "AND and OR",
+        "XOR and XNOR",
+        "NAND and NOR",
+        "NOT and AND"
+      ],
+      "correctIndex": 2,
+      "explanation": "NAND and NOR are functionally complete (Universal Gates): NOT, AND, OR, XOR, and any combinational circuit can be realized using strictly NAND gates or strictly NOR gates."
+    },
+    {
+      "id": "C11-PL-20",
+      "number": 20,
+      "question": "What is the minimum number of 2-input NAND gates required to implement (i) NOT, (ii) AND, and (iii) OR gates respectively?",
+      "options": [
+        "1, 2, and 3",
+        "1, 3, and 2",
+        "2, 2, and 3",
+        "1, 2, and 4"
+      ],
+      "correctIndex": 0,
+      "explanation": "Using NAND gates: NOT takes 1 NAND (A NAND A), AND takes 2 NANDs (NAND + NOT-NAND), and OR takes 3 NANDs (invert both inputs then NAND)."
+    },
+    {
+      "id": "C11-PL-21",
+      "number": 21,
+      "question": "What is the minimum number of 2-input NOR gates required to implement (i) NOT, (ii) OR, and (iii) AND gates respectively?",
+      "options": [
+        "1, 3, and 2",
+        "1, 2, and 3",
+        "2, 2, and 3",
+        "1, 2, and 4"
+      ],
+      "correctIndex": 1,
+      "explanation": "Using NOR gates: NOT takes 1 NOR, OR takes 2 NORs (NOR + NOT-NOR), and AND takes 3 NORs (invert both inputs then NOR)."
+    },
+    {
+      "id": "C11-PL-22",
+      "number": 22,
+      "question": "What is the minimum number of 2-input NAND gates required to build a 2-input XOR gate (A ⊕ B)?",
+      "options": [
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "correctIndex": 1,
+      "explanation": "The classic 4-NAND XOR construction computes G1=(AB)', G2=(A·G1)', G3=(B·G1)', and Output=(G2·G3)' = A ⊕ B in strictly 4 NAND gates."
+    },
+    {
+      "id": "C11-PL-23",
+      "number": 23,
+      "question": "For inputs A = 1, B = 0, and C = 1, what is the output of  Y = (A ⊕ B)' + C ?",
+      "options": [
+        "0",
+        "1",
+        "Undefined",
+        "Depends on clock"
+      ],
+      "correctIndex": 1,
+      "explanation": "A ⊕ B = 1 ⊕ 0 = 1 → (1)' = 0 → 0 + C = 0 + 1 = 1."
+    },
+    {
+      "id": "C11-PL-24",
+      "number": 24,
+      "question": "A 2-input XNOR gate (A ⊙ B) outputs 1 when:",
+      "options": [
+        "Inputs A and B are different",
+        "Inputs A and B are equal (both 0 or both 1)",
+        "Both inputs are 1 only",
+        "At least one input is 0"
+      ],
+      "correctIndex": 1,
+      "explanation": "XNOR is the equality detector: A ⊙ B = AB + A'B', outputting 1 whenever A = B."
+    },
+    {
+      "id": "C11-PL-25",
+      "number": 25,
+      "question": "What are the Sum (S) and Carry (C) equations of a Half Adder with inputs A and B?",
+      "options": [
+        "S = A + B,   C = A · B",
+        "S = A ⊕ B,   C = A · B",
+        "S = A ⊙ B,   C = A · B",
+        "S = A ⊕ B,   C = A' · B"
+      ],
+      "correctIndex": 1,
+      "explanation": "A Half Adder produces Sum S = A ⊕ B (XOR) and Carry C = A · B (AND)."
+    },
+    {
+      "id": "C11-PL-26",
+      "number": 26,
+      "question": "What is the minimum number of 2-input NAND gates required to build a complete Half Adder (producing both Sum and Carry)?",
+      "options": [
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "correctIndex": 1,
+      "explanation": "The 4-NAND XOR already computes G1 = (AB)' as its first gate; adding 1 more NAND inverter on G1 produces Carry = AB, giving 5 NAND gates total."
+    },
+    {
+      "id": "C11-PL-27",
+      "number": 27,
+      "question": "How can one complete Full Adder (inputs A, B, Cin) be constructed from Half Adders?",
+      "options": [
+        "1 Half Adder + 1 OR gate",
+        "2 Half Adders + 1 OR gate",
+        "2 Half Adders + 1 AND gate",
+        "3 Half Adders"
+      ],
+      "correctIndex": 1,
+      "explanation": "HA1 adds (A, B) → (S1, C1); HA2 adds (S1, Cin) → (Sum, C2); an OR gate combines C1 + C2 to produce Cout."
+    },
+    {
+      "id": "C11-PL-28",
+      "number": 28,
+      "question": "In a Full Adder with A = 1, B = 1, and Cin = 1, what are the values of Sum (S) and Carry-out (Cout)?",
+      "options": [
+        "S = 0, Cout = 1",
+        "S = 1, Cout = 0",
+        "S = 1, Cout = 1",
+        "S = 0, Cout = 0"
+      ],
+      "correctIndex": 2,
+      "explanation": "1 + 1 + 1 = 3₁₀ = (11)₂, so Sum S = 1 and Carry-out Cout = 1."
+    },
+    {
+      "id": "C11-PL-29",
+      "number": 29,
+      "question": "In a Half Subtractor (computing A − B), what are the Boolean expressions for Difference (D) and Borrow-out (Bout)?",
+      "options": [
+        "D = A ⊕ B,   Bout = A · B'",
+        "D = A ⊕ B,   Bout = A' · B",
+        "D = A ⊙ B,   Bout = A' · B",
+        "D = A · B,   Bout = A' + B"
+      ],
+      "correctIndex": 1,
+      "explanation": "Borrow is needed ONLY when subtracting 1 from 0 (A = 0, B = 1), so Bout = A' · B and Difference D = A ⊕ B."
+    },
+    {
+      "id": "C11-PL-30",
+      "number": 30,
+      "question": "To realize a 2-level SOP expression Y = AB + CD using strictly NAND gates, how many 2-input NAND gates are needed?",
+      "options": [
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "correctIndex": 1,
+      "explanation": "By De Morgan's Law, AB + CD = ((AB)' · (CD)')'. Replace both AND gates and the final OR gate directly with 3 NAND gates."
+    }
+  ]
+}

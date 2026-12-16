@@ -5,7 +5,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "full-adder-2ha",
     "name": "Full Adder (2 Half Adders)",
-    "tag": "ISC Arithmetic",
+    "tag": "Arithmetic",
     "category": "Adders & Subtractors",
     "description": "Full Adder built from Half Adder 1 (A, B), Half Adder 2 (S1, Cin), and an OR gate for Cout.",
     "nodes": [
@@ -161,7 +161,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "half-subtractor",
     "name": "Half Subtractor",
-    "tag": "ISC Arithmetic",
+    "tag": "Arithmetic",
     "category": "Adders & Subtractors",
     "description": "Subtracts B from A: Difference D = A \u2295 B, Borrow Bout = A' \u00b7 B.",
     "nodes": [
@@ -264,7 +264,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "full-subtractor",
     "name": "Full Subtractor",
-    "tag": "ISC Arithmetic",
+    "tag": "Arithmetic",
     "category": "Adders & Subtractors",
     "description": "Subtracts B and Bin from A using two Half Subtractors + OR: D = A \u2295 B \u2295 Bin, Bout = A'B + (A\u2295B)'\u00b7Bin.",
     "nodes": [
@@ -1193,7 +1193,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "encoder-8to3",
     "name": "8:3 Octal-to-Binary Encoder",
-    "tag": "ISC Class 12",
+    "tag": "Combinational",
     "category": "Encoders",
     "description": "Encodes 8 octal inputs (D0\u2013D7) into 3-bit binary (Y2, Y1, Y0) using 4-input OR gates.",
     "nodes": [
@@ -1915,7 +1915,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "decoder-2to4",
     "name": "2:4 Binary Decoder",
-    "tag": "ISC Class 12",
+    "tag": "Combinational",
     "category": "Decoders",
     "description": "Decodes 2-bit binary input (A, B) into 4 active-HIGH minterm lines (D0\u2013D3).",
     "nodes": [
@@ -2094,7 +2094,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "decoder-3to8",
     "name": "3:8 Binary-to-Octal Decoder",
-    "tag": "ISC Class 12",
+    "tag": "Combinational",
     "category": "Decoders",
     "description": "Decodes 3-bit binary input (A, B, C) into 8 active-HIGH outputs (D0\u2013D7) using 3-input AND gates.",
     "nodes": [
@@ -3264,7 +3264,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "mux-4to1",
     "name": "4:1 Multiplexer (MUX)",
-    "tag": "ISC Class 12",
+    "tag": "Combinational",
     "category": "Multiplexers (MUX)",
     "description": "Selects 1 of 4 data lines (I0\u2013I3) via select lines (S1, S0) using 3-input AND gates + 4-input OR.",
     "nodes": [
@@ -3491,7 +3491,7 @@ export const EXTRA_CIRCUIT_PRESETS = [
   {
     "id": "mux-8to1",
     "name": "8:1 Multiplexer (MUX)",
-    "tag": "ISC Class 12",
+    "tag": "Combinational",
     "category": "Multiplexers (MUX)",
     "description": "Selects 1 of 8 data lines (I0\u2013I7) via select lines (S2, S1, S0) using 4-input AND gates + OR tree.",
     "nodes": [
@@ -6893,18 +6893,36 @@ export const EXTRA_CIRCUIT_PRESETS = [
   }
 ];
 
+const stripIscLabel = (str = '') =>
+  String(str)
+    .replace(/\bISC\s*Class\s*\d+\b/gi, '')
+    .replace(/\bISC\b\s*[-–—:•|]*\s*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+const cleanPreset = (p, fallbackCategory) => {
+  const cleanedTag = stripIscLabel(p.tag || '');
+  const cleanedName = stripIscLabel(p.name || '');
+  return {
+    category: fallbackCategory,
+    ...p,
+    name: cleanedName || p.name,
+    tag: cleanedTag || 'Circuit',
+  };
+};
+
 export const mergeCircuitPresets = (basePresets = []) => {
   const seenIds = new Set();
   const merged = [];
   basePresets.forEach((p) => {
     if (!p || !p.id || seenIds.has(p.id)) return;
     seenIds.add(p.id);
-    merged.push({ category: 'Core Presets', ...p });
+    merged.push(cleanPreset(p, 'Core Presets'));
   });
   EXTRA_CIRCUIT_PRESETS.forEach((p) => {
     if (!p || !p.id || seenIds.has(p.id)) return;
     seenIds.add(p.id);
-    merged.push(p);
+    merged.push(cleanPreset(p, p.category || 'Combinational'));
   });
   return merged;
 };

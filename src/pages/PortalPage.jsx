@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PiLoader from '../components/portal/PiLoader';
 import PiLogoMark from '../components/PiLogoMark';
@@ -11,6 +11,12 @@ import {
   getTopicsForClass,
   computeStudentMetrics,
 } from '../data/portalConfig';
+import { mergeStaticAndCloudTopics } from '../utils/practiceMcqSync';
+import {
+  PYQ_SUPPORTED_CLASSES,
+  mergeStaticAndCloudPyqPapers,
+} from '../utils/pyqPaperSync';
+import { STATIC_PYQ_PAPERS } from '../data/pyqPapersData';
 import { PortalLoginGate, PortalOnboardingForm } from '../components/portal/PortalAuthOnboarding';
 import PortalPracticeArena from '../components/portal/PortalPracticeArena';
 import PortalDashboard from '../components/portal/PortalDashboard';
@@ -20,6 +26,9 @@ import PortalSupportDesk from '../components/portal/PortalSupportDesk';
 import PortalDigitalTests from '../components/portal/PortalDigitalTests';
 import PortalContentHub from '../components/portal/PortalContentHub';
 import PortalAdminCenter from '../components/portal/PortalAdminCenter';
+import PortalPracticeMcqManager from '../components/portal/PortalPracticeMcqManager';
+import PortalPyqPapers from '../components/portal/PortalPyqPapers';
+import PortalPyqPaperManager from '../components/portal/PortalPyqPaperManager';
 import PortalNotificationsBell from '../components/portal/PortalNotificationsBell';
 import PortalNotificationBanner from '../components/portal/PortalNotificationBanner';
 import { usePortalNotifications } from '../components/portal/usePortalNotifications';
@@ -30,6 +39,7 @@ import {
   LayoutDashboard,
   CheckSquare,
   FileSpreadsheet,
+  FileText,
   Video,
   BookOpen,
   Cpu,
@@ -37,6 +47,8 @@ import {
   UserCircle,
   MessageSquareWarning,
   Shield,
+  FileJson,
+  FileUp,
   LogOut,
   Menu,
   X,
@@ -56,6 +68,8 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const [answers, setAnswers] = useState({});
   const [bookmarks, setBookmarks] = useState({});
   const [activityLog, setActivityLog] = useState([]);
+  const [cloudPracticeTopics, setCloudPracticeTopics] = useState([]);
+  const [cloudPyqPapers, setCloudPyqPapers] = useState([]);
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [practiceStartMode, setPracticeStartMode] = useState('topics');
@@ -63,6 +77,11 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const [reportedQuestion, setReportedQuestion] = useState(null);
 
   const syncTimerRef = useRef(null);
+  const cloudTopicsRef = useRef([]);
+
+  useEffect(() => {
+    cloudTopicsRef.current = cloudPracticeTopics;
+  }, [cloudPracticeTopics]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -72,17 +91,76 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     return () => unsub();
   }, []);
 
-  // Sync active tab when navigated from an external route (e.g., #/logic-lab -> #/portal)
+  // Real-time sync of Admin-uploaded Cloud Practice MCQs
+  useEffect(() => {
+    if (!authUser || !db) {
+      setCloudPracticeTopics([]);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      collection(db, 'practice_mcq_banks'),
+      (snap) => {
+        setCloudPracticeTopics(
+          snap.docs.map((d) => ({
+            _docId: d.id,
+            ...d.data(),
+          }))
+        );
+      },
+      (err) => {
+        console.error('Cloud practice MCQ sync error:', err);
+      }
+    );
+
+    return () => unsub();
+  }, [authUser]);
+
+  // Real-time sync of Admin-uploaded Board PYQ Papers (Class 10 & Class 12)
+  useEffect(() => {
+    if (!authUser || !db) {
+      setCloudPyqPapers([]);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      collection(db, 'pyq_papers'),
+      (snap) => {
+        setCloudPyqPapers(
+          snap.docs.map((d) => ({
+            _docId: d.id,
+            ...d.data(),
+          }))
+        );
+      },
+      (err) => {
+        console.error('Cloud PYQ papers sync error:', err);
+      }
+    );
+
+    return () => unsub();
+  }, [authUser]);
+
+  // Sync active tab when navigated from an external route (e.g., #/portal/logic-lab -> #/portal)
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
 
   // Keep browser tab title synced with the active portal workspace
   useEffect(() => {
-    document.title =
-      activeTab === 'logic-lab'
-        ? 'Logic Gate Lab — Pi & Pixels Student Portal'
-        : 'Student Portal — Pi & Pixels';
+    if (activeTab === 'logic-lab') {
+      document.title = 'Logic Gate Lab — Pi & Pixels Student Portal';
+    } else if (activeTab === 'notes') {
+      document.title = 'Study Hub (Notes) — Pi & Pixels Student Portal';
+    } else if (activeTab === 'pyq-papers') {
+      document.title = 'Board PYQ Papers (2023–2026) — Pi & Pixels Student Portal';
+    } else if (activeTab === 'admin-mcqs') {
+      document.title = 'Upload Practice MCQs — Pi & Pixels Admin';
+    } else if (activeTab === 'admin-pyqs') {
+      document.title = 'Upload PYQ Papers — Pi & Pixels Admin';
+    } else {
+      document.title = 'Student Portal — Pi & Pixels';
+    }
   }, [activeTab]);
 
   // Load private profile + cloud progress on sign-in
@@ -146,6 +224,15 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const effectiveClassId =
     isAdmin && adminPreviewClassId ? adminPreviewClassId : profile?.classId;
 
+  const showPyqPapersTab = PYQ_SUPPORTED_CLASSES.includes(effectiveClassId);
+
+  // If class switches away from Class 10 / 12 while viewing pyq-papers, bounce back to dashboard cleanly
+  useEffect(() => {
+    if (activeTab === 'pyq-papers' && effectiveClassId && !showPyqPapersTab) {
+      setActiveTab('dashboard');
+    }
+  }, [activeTab, effectiveClassId, showPyqPapersTab]);
+
   const isPreviewingOtherClass = Boolean(
     isAdmin && adminPreviewClassId && profile && adminPreviewClassId !== profile.classId
   );
@@ -155,10 +242,27 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     [profile, effectiveClassId]
   );
 
-  const classTopics = useMemo(
-    () => (effectiveClassId ? getTopicsForClass(effectiveClassId) : []),
-    [effectiveClassId]
-  );
+  // Merge built-in code MCQs with live Firestore cloud MCQs for the active class
+  const classTopics = useMemo(() => {
+    if (!effectiveClassId) return [];
+    return mergeStaticAndCloudTopics(
+      getTopicsForClass(effectiveClassId),
+      cloudPracticeTopics,
+      effectiveClassId,
+      effectiveProfile?.board || '',
+      { ignoreBoardFilter: isAdmin }
+    );
+  }, [effectiveClassId, cloudPracticeTopics, effectiveProfile?.board, isAdmin]);
+
+  // Merge built-in verified board PYQ papers with cloud-uploaded papers for Class 10 / Class 12
+  const classPyqPapers = useMemo(() => {
+    if (!showPyqPapersTab) return [];
+    return mergeStaticAndCloudPyqPapers(
+      STATIC_PYQ_PAPERS,
+      cloudPyqPapers,
+      effectiveClassId
+    );
+  }, [showPyqPapersTab, cloudPyqPapers, effectiveClassId]);
 
   const metrics = useMemo(
     () => computeStudentMetrics(classTopics, answers, profile?.streak || 1),
@@ -195,7 +299,13 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
 
     syncTimerRef.current = setTimeout(async () => {
-      const topicsForSync = getTopicsForClass(prof.classId);
+      const topicsForSync = mergeStaticAndCloudTopics(
+        getTopicsForClass(prof.classId),
+        cloudTopicsRef.current,
+        prof.classId,
+        prof.board || '',
+        { ignoreBoardFilter: isAdmin }
+      );
       const m = computeStudentMetrics(topicsForSync, nextAnswers, prof.streak || 1);
       const nowIso = new Date().toISOString();
       try {
@@ -251,7 +361,13 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     if (!authUser || !profile || !db) return;
     const nowIso = new Date().toISOString();
     const updatedProfile = { ...profile, ...updates, updatedAt: nowIso };
-    const updatedTopics = getTopicsForClass(updatedProfile.classId);
+    const updatedTopics = mergeStaticAndCloudTopics(
+      getTopicsForClass(updatedProfile.classId),
+      cloudPracticeTopics,
+      updatedProfile.classId,
+      updatedProfile.board || '',
+      { ignoreBoardFilter: isAdmin }
+    );
     const updatedMetrics = computeStudentMetrics(
       updatedTopics,
       answers,
@@ -348,6 +464,8 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     setAnswers({});
     setBookmarks({});
     setActivityLog([]);
+    setCloudPracticeTopics([]);
+    setCloudPyqPapers([]);
   };
 
   if (!authReady || profileLoading) {
@@ -376,11 +494,6 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     );
   }
 
-  // Embedded Study Hub view (full screen with instant Return to Portal)
-  if (activeTab === 'notes') {
-    return <NotesPage onBackHome={() => setActiveTab('dashboard')} />;
-  }
-
   const avatar = getAvatarById(profile.avatarId);
   const classLabel =
     PORTAL_CLASSES.find((c) => c.id === effectiveClassId)?.label || effectiveClassId;
@@ -388,6 +501,9 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'practice', label: 'Practice MCQs', icon: CheckSquare },
+    ...(showPyqPapersTab
+      ? [{ id: 'pyq-papers', label: 'Board PYQ Papers', icon: FileText, pill: '23–26' }]
+      : []),
     { id: 'tests', label: 'Digital Tests', icon: FileSpreadsheet },
     { id: 'content', label: 'Content & Videos', icon: Video },
     { id: 'notes', label: 'Study Hub (Notes)', icon: BookOpen },
@@ -395,7 +511,13 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     { id: 'community', label: 'Community & Ranks', icon: Users },
     { id: 'profile', label: 'Profile & Badges', icon: UserCircle },
     { id: 'support', label: 'Help & Requests', icon: MessageSquareWarning },
-    ...(isAdmin ? [{ id: 'admin', label: 'Admin Center', icon: Shield }] : []),
+    ...(isAdmin
+      ? [
+          { id: 'admin', label: 'Admin Center', icon: Shield },
+          { id: 'admin-mcqs', label: 'Upload Practice MCQs', icon: FileJson },
+          { id: 'admin-pyqs', label: 'Upload PYQ Papers', icon: FileUp },
+        ]
+      : []),
   ];
 
   return (
@@ -410,8 +532,9 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
 
       {/* Left Portal Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 text-white flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen print:hidden ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          }`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 text-white flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen print:hidden ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
       >
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -470,13 +593,25 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
                   setActiveTab(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${active
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  active
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
+                }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-2.5 truncate">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.pill && (
+                  <span
+                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded uppercase shrink-0 ${
+                      active ? 'bg-white/20 text-white' : 'bg-sky-500/20 text-sky-300'
+                    }`}
+                  >
+                    {item.pill}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -587,7 +722,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
         )}
 
         {/* Unread Urgent / Pinned Notice Spotlight Banner */}
-        {activeTab !== 'admin' && (
+        {activeTab !== 'admin' && activeTab !== 'admin-mcqs' && activeTab !== 'admin-pyqs' && (
           <PortalNotificationBanner
             notice={topBannerNotice}
             onActionNavigate={handleNotificationNavigate}
@@ -637,6 +772,15 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
             />
           )}
 
+          {activeTab === 'pyq-papers' && showPyqPapersTab && (
+            <PortalPyqPapers
+              classId={effectiveClassId}
+              papers={classPyqPapers}
+              isAdmin={isAdmin}
+              onOpenAdminUpload={() => setActiveTab('admin-pyqs')}
+            />
+          )}
+
           {activeTab === 'tests' && (
             <PortalDigitalTests
               user={authUser}
@@ -654,6 +798,18 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               profile={effectiveProfile}
               isAdmin={isAdmin}
               isPreviewMode={isPreviewingOtherClass}
+            />
+          )}
+
+          {activeTab === 'notes' && (
+            <NotesPage
+              embeddedInPortal
+              initialClassId={effectiveClassId}
+              onNavigatePortalTab={(tab) => {
+                if (tab === 'practice') setPracticeStartMode('topics');
+                setActiveTab(tab);
+              }}
+              onBackHome={() => setActiveTab('dashboard')}
             />
           )}
 
@@ -691,6 +847,14 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
           )}
 
           {activeTab === 'admin' && isAdmin && <PortalAdminCenter />}
+
+          {activeTab === 'admin-mcqs' && isAdmin && (
+            <PortalPracticeMcqManager adminEmail={authUser.email} />
+          )}
+
+          {activeTab === 'admin-pyqs' && isAdmin && (
+            <PortalPyqPaperManager adminEmail={authUser.email} />
+          )}
         </main>
       </div>
     </div>

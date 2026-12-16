@@ -627,7 +627,7 @@ const LogicLabPage = ({
                     e.target.value = '';
                   }
                 }}
-                aria-label="Load ISC preset circuit"
+                aria-label="Load preset circuit"
                 className="bg-transparent text-xs font-extrabold text-amber-950 outline-none cursor-pointer pr-1 max-w-[230px]"
               >
                 <option value="">Load Preset ({ALL_PRESETS.length})...</option>
@@ -635,7 +635,7 @@ const LogicLabPage = ({
                   <optgroup key={grp.category} label={grp.category}>
                     {grp.items.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.tag})
+                        {p.name}
                       </option>
                     ))}
                   </optgroup>
