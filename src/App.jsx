@@ -6,6 +6,7 @@ import EnrollModal from './components/EnrollModal';
 import NotesPage from './pages/NotesPage';
 import AdminPage from './pages/AdminPage';
 import PortalPage from './pages/PortalPage';
+import LogicLabShowcasePage from './pages/LogicLabShowcasePage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import PiLogoMark from './components/PiLogoMark';
 import {
@@ -42,7 +43,12 @@ const getPageFromHash = () => {
 
   if (hash.startsWith('#/practice-results')) return 'practice-results';
   if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
-  if (hash.startsWith('#/logic-lab') || path.startsWith('/logic-lab')) return 'logic-lab';
+  if (hash.startsWith('#/portal/logic-lab') || path.startsWith('/portal/logic-lab')) {
+    return 'portal-logic-lab';
+  }
+  if (path.startsWith('/logic-lab') || hash.startsWith('#/logic-lab')) {
+    return 'logic-lab-showcase';
+  }
   if (
     hash.startsWith('#/portal') ||
     path.startsWith('/portal') ||
@@ -712,6 +718,21 @@ const App = () => {
   const toggleMenu = () => setIsMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMenuOpen(false);
 
+  const handleOpenLogicLabShowcase = (e) => {
+    if (e) e.preventDefault();
+    closeMenu();
+    window.history.pushState({}, '', '/logic-lab/');
+    setCurrentPage('logic-lab-showcase');
+    window.scrollTo(0, 0);
+  };
+
+  const handleLaunchLogicLab = () => {
+    closeMenu();
+    window.history.pushState({}, '', '/#/portal/logic-lab');
+    setCurrentPage('portal-logic-lab');
+    window.scrollTo(0, 0);
+  };
+
   const handleFormChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
@@ -758,7 +779,16 @@ const App = () => {
     return <PracticeAnalyticsPage onBackHome={handleBackHome} />;
   }
 
-  if (currentPage === 'logic-lab') {
+  if (currentPage === 'logic-lab-showcase') {
+    return (
+      <LogicLabShowcasePage
+        onBackHome={handleBackHome}
+        onLaunchLab={handleLaunchLogicLab}
+      />
+    );
+  }
+
+  if (currentPage === 'portal-logic-lab') {
     return <PortalPage initialTab="logic-lab" onBackHome={handleBackHome} />;
   }
 
@@ -929,7 +959,8 @@ const App = () => {
                 Courses
               </a>
               <a
-                href="#logic-lab"
+                href="/logic-lab/"
+                onClick={handleOpenLogicLabShowcase}
                 className="hidden lg:inline-flex items-center gap-1.5 text-gray-700 hover:text-blue-700 font-semibold text-sm transition-colors"
               >
                 <Cpu className="h-4 w-4 text-blue-600" />
@@ -1017,8 +1048,8 @@ const App = () => {
                 </span>
               </a>
               <a
-                href="#/logic-lab"
-                onClick={closeMenu}
+                href="/logic-lab/"
+                onClick={handleOpenLogicLabShowcase}
                 className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
@@ -1589,20 +1620,20 @@ const App = () => {
                     Pi &amp; Pixels <span className="text-sky-400">Logic Gate Lab</span>
                   </h2>
                   <p className="text-sm sm:text-base text-slate-300 leading-relaxed mt-3">
-                    Design and run combinational digital circuits visually right inside your browser using{' '}
-                    <strong className="text-white">AND, OR, NOT, NAND, NOR, XOR &amp; XNOR</strong> gates.
-                    Trace glowing <strong className="text-emerald-400">1 / 0</strong> binary signals, inspect auto-generated{' '}
-                    <strong className="text-sky-300">Boolean expressions</strong>, and build full{' '}
-                    <strong className="text-white">Truth Tables (SOP / POS)</strong> in one click.
+                    Design and run combinational digital circuits visually with{' '}
+                    <strong className="text-white">AND, OR, NOT, NAND, NOR, XOR &amp; XNOR</strong> gates (2–4 inputs).
+                    Type any <strong className="text-sky-300">Boolean expression</strong> to auto-generate &amp; minimize its circuit
+                    into <strong className="text-emerald-400">Minimal SOP / POS</strong>, inspect full{' '}
+                    <strong className="text-white">Truth Tables (Σ / Π)</strong>, and export A4 PDF lab reports.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs font-bold text-slate-200">
                   {[
-                    '7 IEEE Logic Gates',
-                    'Auto Boolean Expressions',
-                    '1-Click Truth Table (Σ / Π)',
-                    'ISC Adder & NAND Presets',
+                    '7 IEEE Gates (2–4 Inputs)',
+                    'Expression → Auto Circuit',
+                    'SOP / POS Exact Minimizer',
+                    'PDF Lab Report & Truth Table',
                   ].map((feat) => (
                     <div
                       key={feat}
@@ -1614,15 +1645,29 @@ const App = () => {
                   ))}
                 </div>
 
-                <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3">
-                  <a
-                    href="#/logic-lab"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-blue-600/30 transition-all"
-                  >
-                    <Lock className="h-4 w-4 text-sky-200" />
-                    Sign In &amp; Launch Logic Lab
-                    <ArrowUpRight className="h-4 w-4" />
-                  </a>
+                <div className="pt-1 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <a
+                      href="#/portal/logic-lab"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLaunchLogicLab();
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-blue-600/30 transition-all"
+                    >
+                      <Lock className="h-4 w-4 text-sky-200" />
+                      Sign In &amp; Launch Logic Lab
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                    <a
+                      href="/logic-lab/"
+                      onClick={handleOpenLogicLabShowcase}
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sky-200 hover:text-white font-bold text-sm transition-colors"
+                    >
+                      Explore &amp; Try Demo
+                      <ChevronRight className="h-4 w-4" />
+                    </a>
+                  </div>
                   <p className="text-[11px] sm:text-xs text-slate-400 font-medium leading-snug">
                     Student login required • First-time users complete a quick profile setup (Name &amp; Class).
                   </p>
@@ -2062,7 +2107,15 @@ const App = () => {
                 <li><a href="#programs" className="hover:text-white transition-colors">Courses</a></li>
                 <li><a href="#/notes" className="text-sky-300 hover:text-white font-semibold transition-colors">Study Material</a></li>
                 <li><a href="#/portal" className="text-sky-300 hover:text-white font-semibold transition-colors">Student Portal</a></li>
-                <li><a href="#/logic-lab" className="text-sky-300 hover:text-white font-semibold transition-colors">Logic Gate Lab</a></li>
+                <li>
+                  <a
+                    href="/logic-lab/"
+                    onClick={handleOpenLogicLabShowcase}
+                    className="text-sky-300 hover:text-white font-semibold transition-colors"
+                  >
+                    Logic Gate Lab
+                  </a>
+                </li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>
                 <li>
                   <a

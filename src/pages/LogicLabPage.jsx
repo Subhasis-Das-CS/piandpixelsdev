@@ -13,7 +13,12 @@ import {
   generateTruthTable,
 } from '../components/logic-lab/circuitEngine';
 import { CIRCUIT_PRESETS } from '../components/logic-lab/circuitPresets';
+import { mergeCircuitPresets } from '../components/logic-lab/extraCircuitPresets';
 import { exportCircuitPdf } from '../components/logic-lab/exportCircuitPdf';
+import {
+  analyzeBooleanExpression,
+  minimizeCanvasCircuit,
+} from '../components/logic-lab/booleanExpressionEngine';
 import {
   Play,
   Zap,
@@ -34,10 +39,40 @@ import {
   FileDown,
   Maximize2,
   Minimize2,
+  Wand2,
+  SlidersHorizontal,
+  ArrowRight,
 } from 'lucide-react';
+
+const ALL_PRESETS = mergeCircuitPresets(CIRCUIT_PRESETS);
+
+const PRESET_GROUPS = (() => {
+  const groups = [];
+  const byCategory = new Map();
+  ALL_PRESETS.forEach((p) => {
+    const cat = p.category || 'Core Presets';
+    if (!byCategory.has(cat)) {
+      const entry = { category: cat, items: [] };
+      byCategory.set(cat, entry);
+      groups.push(entry);
+    }
+    byCategory.get(cat).items.push(p);
+  });
+  return groups;
+})();
 
 const NEXT_INPUT_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const NEXT_OUTPUT_NAMES = ['F', 'Y', 'Z', 'S', 'C', 'Q'];
+
+const EXPRESSION_EXAMPLES = [
+  { label: "A'B + AB' + AB", expr: "A'B + AB' + AB" },
+  { label: "A'B'C' + A'B'C + A'BC' + ABC", expr: "A'B'C' + A'B'C + A'BC' + ABC" },
+  { label: '(A + B)(A + C)', expr: '(A + B)(A + C)' },
+  { label: "(A·B)' + (C·D)'", expr: "(A·B)' + (C·D)'" },
+  { label: 'A ⊕ B', expr: 'A ⊕ B' },
+];
+
+const QUICK_SYMBOLS = ["'", '·', '+', '⊕', '⊙', '(', ')'];
 
 const cloneGraph = (nodes, wires) => ({
   nodes: nodes.map((n) => ({ ...n })),
@@ -50,7 +85,7 @@ const LogicLabPage = ({
   studentName = '',
   classLabel = '',
 }) => {
-  const initialPreset = CIRCUIT_PRESETS[0];
+  const initialPreset = ALL_PRESETS[0];
 
   const [nodes, setNodes] = useState(() => cloneGraph(initialPreset.nodes, initialPreset.wires).nodes);
   const [wires, setWires] = useState(() => cloneGraph(initialPreset.nodes, initialPreset.wires).wires);
@@ -69,6 +104,13 @@ const LogicLabPage = ({
   const [truthTableOpen, setTruthTableOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
+  // Expression-to-Circuit & Minimizer State
+  const [exprOpen, setExprOpen] = useState(true);
+  const [exprInput, setExprInput] = useState("A'B + AB' + AB");
+  const [exprError, setExprError] = useState('');
+  const [minimizerReport, setMinimizerReport] = useState(null);
+  const [activeBuiltMode, setActiveBuiltMode] = useState(null);
+
   useEffect(() => {
     if (!embeddedInPortal) {
       document.title = 'Logic Gate Lab (Interactive Simulator) — Pi & Pixels';
@@ -85,6 +127,70 @@ const LogicLabPage = ({
       setHasRun(false);
     }
   }, [liveMode]);
+
+  const applyGeneratedGraph = useCallback(
+    (graph, modeTag = null) => {
+      pushHistory();
+      setNodes(graph.nodes);
+      setWires(graph.wires);
+      setSelectedNodeId(null);
+      setSelectedWireId(null);
+      setHasRun(true);
+      setActiveBuiltMode(modeTag);
+      setFitTrigger((n) => n + 1);
+    },
+    [pushHistory]
+  );
+
+  const handleBuildFromExpression = (mode = 'original') => {
+    setExprError('');
+    try {
+      const analysis = analyzeBooleanExpression(exprInput);
+      setMinimizerReport({
+        source: 'expression',
+        outputLabel: analysis.outputLabel,
+        originalFormatted: analysis.originalFormatted,
+        originalGateCount: analysis.originalCircuit.gateCount,
+        originalCircuit: analysis.originalCircuit,
+        minResult: analysis.minResult,
+        sopCircuit: analysis.sopCircuit,
+        posCircuit: analysis.posCircuit,
+      });
+
+      if (mode === 'sop') {
+        applyGeneratedGraph(analysis.sopCircuit, 'sop');
+      } else if (mode === 'pos') {
+        applyGeneratedGraph(analysis.posCircuit, 'pos');
+      } else {
+        applyGeneratedGraph(analysis.originalCircuit, 'original');
+      }
+    } catch (err) {
+      setExprError(err.message || 'Could not parse Boolean expression.');
+    }
+  };
+
+  const handleMinimizeCurrentCanvas = () => {
+    setExprOpen(true);
+    setExprError('');
+    const result = minimizeCanvasCircuit(nodes, wires);
+    if (result.error) {
+      setExprError(result.error);
+      return;
+    }
+
+    setExprInput(result.originalFormatted);
+    setMinimizerReport({
+      source: 'canvas',
+      outputLabel: result.outputLabel,
+      originalFormatted: result.originalFormatted,
+      originalGateCount: result.currentGateCount,
+      originalCircuit: cloneGraph(nodes, wires),
+      minResult: result.minResult,
+      sopCircuit: result.sopCircuit,
+      posCircuit: result.posCircuit,
+    });
+    setActiveBuiltMode('original');
+  };
 
   const handleRunCircuit = () => {
     setHasRun(true);
@@ -122,10 +228,11 @@ const LogicLabPage = ({
     setSelectedNodeId(null);
     setSelectedWireId(null);
     setHasRun(false);
+    setMinimizerReport(null);
   };
 
   const handleLoadPreset = (presetId) => {
-    const preset = CIRCUIT_PRESETS.find((p) => p.id === presetId);
+    const preset = ALL_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     pushHistory();
     const cloned = cloneGraph(preset.nodes, preset.wires);
@@ -133,6 +240,7 @@ const LogicLabPage = ({
     setWires(cloned.wires);
     setSelectedNodeId(null);
     setSelectedWireId(null);
+    setMinimizerReport(null);
     setHasRun(true);
     setFitTrigger((n) => n + 1);
   };
@@ -156,6 +264,10 @@ const LogicLabPage = ({
       label = NEXT_OUTPUT_NAMES.find((l) => !used.has(l)) || `F${sameTypeCount + 1}`;
       x = 730;
       y = 90 + (sameTypeCount % 5) * 85;
+    } else if (type === 'SEVEN_SEG') {
+      label = sameTypeCount === 0 ? '7-SEG' : `DSP${sameTypeCount + 1}`;
+      x = 740;
+      y = 120 + (sameTypeCount % 3) * 190;
     }
 
     const newNode = {
@@ -392,7 +504,7 @@ const LogicLabPage = ({
                   Pi &amp; Pixels <span className="text-sky-400">Logic Gate Lab</span>
                 </p>
                 <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-0.5 hidden sm:block">
-                  Interactive Boolean Circuit Simulator
+                  Interactive Boolean Circuit Simulator &amp; Minimizer
                 </p>
               </div>
             </button>
@@ -423,6 +535,7 @@ const LogicLabPage = ({
             : 'max-w-[1780px] w-full mx-auto flex-1 p-3 sm:p-5 lg:px-6 space-y-4'
         }
       >
+        {/* Main Control Toolbar */}
         <div className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -462,6 +575,29 @@ const LogicLabPage = ({
 
             <button
               type="button"
+              onClick={() => setExprOpen((o) => !o)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
+                exprOpen
+                  ? 'bg-blue-700 border-blue-700 text-white shadow-xs'
+                  : 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
+              }`}
+              title="Type a Boolean expression to auto-generate & minimize its circuit"
+            >
+              <Wand2 className="h-3.5 w-3.5" /> Expr → Circuit
+            </button>
+
+            <button
+              type="button"
+              onClick={handleMinimizeCurrentCanvas}
+              disabled={nodes.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-extrabold transition-colors disabled:opacity-40"
+              title="Minimize the circuit currently on the canvas using Quine-McCluskey"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" /> Minimize Canvas
+            </button>
+
+            <button
+              type="button"
               onClick={() => setTruthTableOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold transition-colors"
             >
@@ -480,6 +616,7 @@ const LogicLabPage = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Grouped Preset Selector (Unioned Core + Extended Combinational Library) */}
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
               <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
               <select
@@ -491,13 +628,17 @@ const LogicLabPage = ({
                   }
                 }}
                 aria-label="Load ISC preset circuit"
-                className="bg-transparent text-xs font-extrabold text-amber-950 outline-none cursor-pointer pr-1"
+                className="bg-transparent text-xs font-extrabold text-amber-950 outline-none cursor-pointer pr-1 max-w-[230px]"
               >
-                <option value="">Load Preset...</option>
-                {CIRCUIT_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.tag})
-                  </option>
+                <option value="">Load Preset ({ALL_PRESETS.length})...</option>
+                {PRESET_GROUPS.map((grp) => (
+                  <optgroup key={grp.category} label={grp.category}>
+                    {grp.items.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.tag})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -566,6 +707,210 @@ const LogicLabPage = ({
           </div>
         </div>
 
+        {/* Expression -> Circuit Auto-Builder & Quine-McCluskey Minimizer Strip (Light Theme) */}
+        {exprOpen && (
+          <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm space-y-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="h-8 w-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                  <Wand2 className="h-4 w-4 text-blue-700" />
+                </span>
+                <div>
+                  <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 leading-tight">
+                    Boolean Expression → Auto Circuit &amp; Exact Minimizer (SOP / POS)
+                  </h2>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    Supports{' '}
+                    <code className="px-1 py-0.5 rounded bg-gray-100 text-blue-800 font-semibold">
+                      A&apos;B + CD
+                    </code>
+                    ,{' '}
+                    <code className="px-1 py-0.5 rounded bg-gray-100 text-blue-800 font-semibold">
+                      (A+B)(A+C)
+                    </code>
+                    , operators{' '}
+                    <code className="px-1 py-0.5 rounded bg-gray-100 text-gray-800 font-semibold">
+                      &apos; ! ~ · * + ^ ⊕ ⊙
+                    </code>{' '}
+                    or keywords{' '}
+                    <code className="px-1 py-0.5 rounded bg-gray-100 text-gray-800 font-semibold">
+                      AND OR NOT NAND NOR XOR
+                    </code>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExprOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                title="Hide Expression Bar"
+                aria-label="Hide Expression Bar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleBuildFromExpression('original');
+              }}
+              className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5"
+            >
+              <div className="flex-1 flex items-center gap-2 bg-gray-50 border border-gray-300 focus-within:bg-white focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 rounded-xl px-3 py-1.5 transition-all">
+                <span className="font-mono text-xs sm:text-sm font-extrabold text-blue-700 shrink-0">
+                  F =
+                </span>
+                <input
+                  type="text"
+                  value={exprInput}
+                  onChange={(e) => {
+                    setExprInput(e.target.value);
+                    if (exprError) setExprError('');
+                  }}
+                  placeholder="e.g. A'B + AB' + AB  or  (A + B') · (C + D)"
+                  className="w-full bg-transparent font-mono text-xs sm:text-sm font-bold text-gray-900 placeholder-gray-400 outline-none py-1"
+                />
+                <div className="hidden sm:flex items-center gap-1 shrink-0">
+                  {QUICK_SYMBOLS.map((sym) => (
+                    <button
+                      key={sym}
+                      type="button"
+                      onClick={() => setExprInput((prev) => `${prev}${sym}`)}
+                      className="h-7 min-w-[26px] px-1.5 rounded-lg bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-800 text-gray-700 font-mono text-xs font-extrabold border border-gray-200 shadow-2xs transition-colors"
+                      title={`Insert ${sym}`}
+                    >
+                      {sym}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition-colors"
+                >
+                  <Cpu className="h-3.5 w-3.5" /> Build Circuit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBuildFromExpression('sop')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition-colors"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" /> Minimize &amp; Build
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-gray-500 font-bold mr-1">Try:</span>
+              {EXPRESSION_EXAMPLES.map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => {
+                    setExprInput(ex.expr);
+                    setExprError('');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-gray-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-800 border border-gray-200 font-mono text-gray-700 font-semibold transition-colors"
+                >
+                  {ex.label}
+                </button>
+              ))}
+            </div>
+
+            {exprError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                <span>{exprError}</span>
+              </div>
+            )}
+
+            {minimizerReport && (
+              <div className="rounded-xl bg-slate-50 border border-gray-200 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                    <span className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-gray-600 font-semibold">
+                      Original ({minimizerReport.originalGateCount} gates):{' '}
+                      <strong className="text-gray-900">{minimizerReport.originalFormatted}</strong>
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-emerald-600 hidden sm:inline shrink-0" />
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-extrabold">
+                      Minimized SOP ({minimizerReport.sopCircuit.gateCount} gates):{' '}
+                      {minimizerReport.outputLabel} = {minimizerReport.minResult.minimizedSop}
+                    </span>
+                  </div>
+
+                  {minimizerReport.originalGateCount > minimizerReport.sopCircuit.gateCount && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10.5px] font-extrabold uppercase tracking-wide">
+                      Saved {minimizerReport.originalGateCount - minimizerReport.sopCircuit.gateCount}{' '}
+                      {minimizerReport.originalGateCount - minimizerReport.sopCircuit.gateCount === 1
+                        ? 'Gate'
+                        : 'Gates'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-gray-200/80 text-[11.5px] font-mono">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-gray-700">
+                    <span>
+                      <strong className="text-blue-800">Min POS:</strong> {minimizerReport.outputLabel} ={' '}
+                      <strong className="text-gray-900">{minimizerReport.minResult.minimizedPos}</strong>{' '}
+                      <span className="text-gray-500">({minimizerReport.posCircuit.gateCount} gates)</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold border border-emerald-200/80">
+                      {minimizerReport.minResult.cardinalSop}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-800 font-bold border border-rose-200/80">
+                      {minimizerReport.minResult.cardinalPos}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 font-sans">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyGeneratedGraph(minimizerReport.originalCircuit, 'original')
+                      }
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                        activeBuiltMode === 'original'
+                          ? 'bg-blue-700 border-blue-700 text-white shadow-2xs'
+                          : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
+                      }`}
+                    >
+                      Show Original
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyGeneratedGraph(minimizerReport.sopCircuit, 'sop')}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                        activeBuiltMode === 'sop'
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                          : 'bg-white border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+                      }`}
+                    >
+                      Build Minimized SOP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyGeneratedGraph(minimizerReport.posCircuit, 'pos')}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                        activeBuiltMode === 'pos'
+                          ? 'bg-rose-600 border-rose-600 text-white shadow-2xs'
+                          : 'bg-white border-rose-200 text-rose-800 hover:bg-rose-50'
+                      }`}
+                    >
+                      Build Minimized POS
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3-Column Studio Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <aside className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 p-3.5 shadow-sm space-y-3.5">
             <div className="flex items-center gap-1.5 border-b border-gray-100 pb-2">
@@ -677,7 +1022,7 @@ const LogicLabPage = ({
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
                     Active Inputs (Click to Toggle)
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
                     {inputSwitches.map((inp) => (
                       <button
                         key={inp.id}
@@ -701,7 +1046,7 @@ const LogicLabPage = ({
                   Add an <strong>Output</strong> probe and wire your final gate to it.
                 </p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
                   {evaluation.outputs.map((out) => {
                     const displayVal = showResults ? out.value : null;
                     const exprFull = `${out.label} = ${out.expression}`;
@@ -822,7 +1167,9 @@ const LogicLabPage = ({
                     </div>
                   )}
 
-                  {(selectedNode.type === 'INPUT' || selectedNode.type === 'OUTPUT') && (
+                  {(selectedNode.type === 'INPUT' ||
+                    selectedNode.type === 'OUTPUT' ||
+                    selectedNode.type === 'SEVEN_SEG') && (
                     <div>
                       <label className="block text-[11px] font-bold text-gray-500 mb-1">
                         Rename Label (e.g. A, B, Cin, Sum)
@@ -848,15 +1195,21 @@ const LogicLabPage = ({
                   )}
 
                   <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-xs space-y-1">
-                    <p className="text-gray-500 font-bold">Expression at Output Pin:</p>
+                    <p className="text-gray-500 font-bold">
+                      {selectedNode.type === 'SEVEN_SEG'
+                        ? 'Active Display Readout:'
+                        : 'Expression at Output Pin:'}
+                    </p>
                     <p className="font-mono font-extrabold text-gray-900 break-all">
                       {stripOuterParens(evaluation.nodeExpressions[selectedNode.id] || '?')}
                     </p>
-                    {showResults && evaluation.nodeValues[selectedNode.id] !== null && (
-                      <p className="font-mono text-[11px] font-bold text-emerald-700">
-                        Current Binary Value: {evaluation.nodeValues[selectedNode.id]}
-                      </p>
-                    )}
+                    {showResults &&
+                      selectedNode.type !== 'SEVEN_SEG' &&
+                      evaluation.nodeValues[selectedNode.id] !== null && (
+                        <p className="font-mono text-[11px] font-bold text-emerald-700">
+                          Current Binary Value: {evaluation.nodeValues[selectedNode.id]}
+                        </p>
+                      )}
                   </div>
                 </div>
               ) : selectedWire ? (
@@ -888,13 +1241,14 @@ const LogicLabPage = ({
         </div>
       </div>
 
+      {/* Truth Table + Cardinals Modal */}
       {truthTableOpen && truthTableData && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setTruthTableOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-slate-950 text-white flex items-center justify-between gap-3">

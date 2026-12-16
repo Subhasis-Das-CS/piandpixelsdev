@@ -5,6 +5,8 @@ import {
   getNodeInputCount,
   getInputPinPos,
   getOutputPinPos,
+  SEVEN_SEG_PIN_LABELS,
+  decodeSevenSegDigit,
 } from './gateDefinitions';
 import {
   ZoomIn,
@@ -18,7 +20,7 @@ import {
 const BASE_W = 920;
 const BASE_H = 540;
 const GRID_SIZE = 10;
-const MIN_ZOOM = 0.4;
+const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2.2;
 
 const snap = (val) => Math.round(val / GRID_SIZE) * GRID_SIZE;
@@ -29,7 +31,18 @@ const buildBezierPath = (x1, y1, x2, y2) => {
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 };
 
-const GateShapeSvg = ({ node, value, showResults, isSelected, isCycle }) => {
+/* Standard 7-Segment LED Polygons inside the display bezel (origin at display housing) */
+const SEVEN_SEG_POLYS = [
+  { key: 'a', pts: '50,24 102,24 95,33 57,33' },          // top
+  { key: 'b', pts: '104,26 112,33 108,80 100,74 102,35' }, // top-right
+  { key: 'c', pts: '100,88 108,82 104,130 96,136 96,94' }, // bottom-right
+  { key: 'd', pts: '45,137 94,137 88,128 52,128' },        // bottom
+  { key: 'e', pts: '43,88 51,94 49,126 41,134 39,94' },    // bottom-left
+  { key: 'f', pts: '47,26 54,35 52,74 44,80 43,34' },      // top-left
+  { key: 'g', pts: '47,81 55,76 95,76 101,81 94,87 54,87' }, // middle
+];
+
+const GateShapeSvg = ({ node, value, segBits, showResults, isSelected, isCycle }) => {
   const { width: w, height: h } = getNodeDimensions(node);
   const inputCount = getNodeInputCount(node);
 
@@ -158,6 +171,117 @@ const GateShapeSvg = ({ node, value, showResults, isSelected, isCycle }) => {
           fontFamily="monospace"
         >
           {activeVal === null ? '—' : activeVal}
+        </text>
+      </g>
+    );
+  }
+
+  if (node.type === 'SEVEN_SEG') {
+    const bits = showResults && Array.isArray(segBits) ? segBits : [0, 0, 0, 0, 0, 0, 0];
+    const digit = showResults ? decodeSevenSegDigit(bits) : '—';
+    return (
+      <g>
+        {/* Pin stubs + labels a..g */}
+        {SEVEN_SEG_PIN_LABELS.map((lbl, idx) => {
+          const ly = getInputPinPos(node, idx).y - node.y;
+          const on = showResults && bits[idx] === 1;
+          return (
+            <g key={`seg-pin-${lbl}`}>
+              <line
+                x1="0"
+                y1={ly}
+                x2="16"
+                y2={ly}
+                stroke={on ? '#f43f5e' : '#475569'}
+                strokeWidth="2.4"
+              />
+              <text
+                x="24"
+                y={ly + 3.5}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="800"
+                fill={on ? '#fda4af' : '#94a3b8'}
+                fontFamily="monospace"
+              >
+                {lbl}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Outer Housing */}
+        <rect
+          x="16"
+          y="0"
+          width={w - 16}
+          height={h}
+          rx="14"
+          fill="#0b1120"
+          stroke={isCycle ? '#e11d48' : isSelected ? '#38bdf8' : '#475569'}
+          strokeWidth={isSelected ? 3 : 2}
+        />
+
+        {/* Inner Dark LED Screen */}
+        <rect
+          x="32"
+          y="14"
+          width={w - 42}
+          height="136"
+          rx="10"
+          fill="#020617"
+          stroke="#1e293b"
+          strokeWidth="1.5"
+        />
+
+        {/* 7 LED Segments (a..g) */}
+        {SEVEN_SEG_POLYS.map((seg, idx) => {
+          const on = showResults && bits[idx] === 1;
+          return (
+            <g key={seg.key}>
+              {on && (
+                <polygon
+                  points={seg.pts}
+                  fill="#fb7185"
+                  opacity="0.35"
+                  stroke="#f43f5e"
+                  strokeWidth="5"
+                  strokeLinejoin="round"
+                />
+              )}
+              <polygon
+                points={seg.pts}
+                fill={on ? '#ef4444' : '#1e293b'}
+                stroke={on ? '#fecdd3' : '#0f172a'}
+                strokeWidth={on ? 1 : 0.8}
+              />
+            </g>
+          );
+        })}
+
+        {/* Footer Bezel Label + Decoded Digit */}
+        <text
+          x="64"
+          y="170"
+          textAnchor="middle"
+          fontSize="10.5"
+          fontWeight="800"
+          fill="#94a3b8"
+          fontFamily="monospace"
+        >
+          {node.label || '7-SEG'}
+        </text>
+        <rect x="96" y="156" width="26" height="19" rx="5" fill="#1e293b" stroke="#334155" strokeWidth="1" />
+        <text
+          x="109"
+          y="169"
+          textAnchor="middle"
+          fontSize="11.5"
+          fontWeight="900"
+          fill="#fda4af"
+          fontFamily="monospace"
+        >
+          {digit}
         </text>
       </g>
     );
@@ -394,7 +518,7 @@ const LogicLabCanvas = ({
     const contentH = maxY - minY + pad * 2;
     const nextZoom = clamp(
       Math.min(BASE_W / contentW, BASE_H / contentH),
-      0.45,
+      0.22,
       1.3
     );
     const nextVbW = BASE_W / nextZoom;
@@ -438,6 +562,11 @@ const LogicLabCanvas = ({
 
     const onWheel = (e) => {
       e.preventDefault();
+      if (panRef.current) {
+        panRef.current = null;
+        setIsPanning(false);
+      }
+
       const pos = clientToSvg(e.clientX, e.clientY);
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
 
@@ -519,43 +648,47 @@ const LogicLabCanvas = ({
   };
 
   const handleCanvasPointerMove = (e) => {
-    if (panRef.current) {
+    const pan = panRef.current;
+    if (pan) {
       const dist = Math.hypot(
-        e.clientX - panRef.current.startClientX,
-        e.clientY - panRef.current.startClientY
+        e.clientX - pan.startClientX,
+        e.clientY - pan.startClientY
       );
-      if (dist > 3) panRef.current.moved = true;
+      if (dist > 3) pan.moved = true;
 
       const svg = svgRef.current;
       const ctm = svg?.getScreenCTM();
       const scaleX = ctm?.a || 1;
       const scaleY = ctm?.d || 1;
 
-      const dxWorld = (e.clientX - panRef.current.startClientX) / scaleX;
-      const dyWorld = (e.clientY - panRef.current.startClientY) / scaleY;
+      const dxWorld = (e.clientX - pan.startClientX) / scaleX;
+      const dyWorld = (e.clientY - pan.startClientY) / scaleY;
+      const nextX = pan.startCamX - dxWorld;
+      const nextY = pan.startCamY - dyWorld;
 
       setCamera((prev) => ({
         ...prev,
-        x: panRef.current.startCamX - dxWorld,
-        y: panRef.current.startCamY - dyWorld,
+        x: nextX,
+        y: nextY,
       }));
       return;
     }
 
     const pos = clientToSvg(e.clientX, e.clientY);
+    const drag = dragRef.current;
 
-    if (dragRef.current) {
+    if (drag) {
       const dist = Math.hypot(
-        e.clientX - dragRef.current.startClientX,
-        e.clientY - dragRef.current.startClientY
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY
       );
       if (dist > 4) {
-        dragRef.current.moved = true;
+        drag.moved = true;
       }
-      if (dragRef.current.moved) {
-        const nextX = clamp(snap(pos.x - dragRef.current.offsetX), -1800, 3200);
-        const nextY = clamp(snap(pos.y - dragRef.current.offsetY), -1200, 2400);
-        onMoveNode(dragRef.current.nodeId, nextX, nextY);
+      if (drag.moved) {
+        const nextX = clamp(snap(pos.x - drag.offsetX), -2400, 4800);
+        const nextY = clamp(snap(pos.y - drag.offsetY), -1600, 3600);
+        onMoveNode(drag.nodeId, nextX, nextY);
       }
     }
 
@@ -679,6 +812,7 @@ const LogicLabCanvas = ({
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
         onPointerLeave={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
       >
         <defs>
           <pattern id="logic-grid-dots" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -861,6 +995,7 @@ const LogicLabCanvas = ({
           const isSelected = selectedNodeId === node.id;
           const isCycle = evaluation.cycleNodeIds.has(node.id);
           const val = evaluation.nodeValues[node.id];
+          const segBits = evaluation.sevenSegStates?.[node.id];
 
           return (
             <g
@@ -872,6 +1007,7 @@ const LogicLabCanvas = ({
               <GateShapeSvg
                 node={node}
                 value={val}
+                segBits={segBits}
                 showResults={showResults}
                 isSelected={isSelected}
                 isCycle={isCycle}

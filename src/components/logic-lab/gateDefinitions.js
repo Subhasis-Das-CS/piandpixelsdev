@@ -21,6 +21,18 @@ export const GATE_TYPES = {
     accent: '#059669',
     desc: 'Binary LED & Expression probe',
   },
+  SEVEN_SEG: {
+    type: 'SEVEN_SEG',
+    label: '7-Seg LED',
+    category: 'io',
+    inputs: 7,
+    outputs: 0,
+    width: 136,
+    height: 184,
+    accent: '#dc2626',
+    symbol: '8',
+    desc: '7-Segment LED Display (pins a–g)',
+  },
   AND: {
     type: 'AND',
     label: 'AND',
@@ -107,6 +119,34 @@ export const GATE_TYPES = {
   },
 };
 
+export const SEVEN_SEG_PIN_LABELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+const SEVEN_SEG_DIGIT_MAP = {
+  '1111110': '0',
+  '0110000': '1',
+  '1101101': '2',
+  '1111001': '3',
+  '0110011': '4',
+  '1011011': '5',
+  '1011111': '6',
+  '1110000': '7',
+  '1111111': '8',
+  '1111011': '9',
+  '1110111': 'A',
+  '0011111': 'b',
+  '1001110': 'C',
+  '0111101': 'd',
+  '1001111': 'E',
+  '1000111': 'F',
+};
+
+export const decodeSevenSegDigit = (bits = []) => {
+  if (!Array.isArray(bits) || bits.length !== 7) return '—';
+  if (bits.some((b) => b !== 0 && b !== 1)) return '?';
+  const key = bits.join('');
+  return SEVEN_SEG_DIGIT_MAP[key] ?? '•';
+};
+
 export const MULTI_INPUT_GATE_TYPES = new Set([
   'AND',
   'OR',
@@ -117,7 +157,7 @@ export const MULTI_INPUT_GATE_TYPES = new Set([
 ]);
 
 export const PALETTE_GROUPS = [
-  { title: 'Terminals', items: ['INPUT', 'OUTPUT'] },
+  { title: 'Terminals', items: ['INPUT', 'OUTPUT', 'SEVEN_SEG'] },
   { title: 'Basic Gates', items: ['AND', 'OR', 'NOT'] },
   { title: 'Universal Gates', items: ['NAND', 'NOR'] },
   { title: 'Derived Gates', items: ['XOR', 'XNOR'] },
@@ -156,6 +196,11 @@ export const getInputPinPos = (node, pinIndex) => {
   if (count === 2) {
     const yOffset = pinIndex === 0 ? height * 0.29 : height * 0.71;
     return { x: node.x, y: node.y + yOffset };
+  }
+  if (node.type === 'SEVEN_SEG') {
+    const pad = 0.12;
+    const step = (1 - pad * 2) / (count - 1);
+    return { x: node.x, y: node.y + height * (pad + pinIndex * step) };
   }
   const pad = count === 3 ? 0.2 : 0.16;
   const step = (1 - pad * 2) / (count - 1);

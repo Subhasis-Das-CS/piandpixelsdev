@@ -3,6 +3,8 @@ import {
   evaluateGateBinary,
   formatGateExpression,
   stripOuterParens,
+  SEVEN_SEG_PIN_LABELS,
+  decodeSevenSegDigit,
 } from './gateDefinitions';
 
 export const buildCanonicalAlgebraic = (inputLabels, indices, mode = 'SOP') => {
@@ -42,6 +44,7 @@ export const evaluateCircuit = (nodes = [], wires = []) => {
 
   const nodeValues = {};
   const nodeExpressions = {};
+  const sevenSegStates = {};
   const cycleNodeIds = new Set();
   const visiting = new Set();
   const visited = new Set();
@@ -87,6 +90,43 @@ export const evaluateCircuit = (nodes = [], wires = []) => {
         if (cycleNodeIds.has(w.fromNodeId)) cycleNodeIds.add(nodeId);
         nodeValues[nodeId] = src.val;
         nodeExpressions[nodeId] = src.expr ? stripOuterParens(src.expr) : '?';
+      }
+      visiting.delete(nodeId);
+      visited.add(nodeId);
+      return { val: nodeValues[nodeId], expr: nodeExpressions[nodeId] };
+    }
+
+    if (node.type === 'SEVEN_SEG') {
+      const segBits = [];
+      let partOfCycle = false;
+      for (let i = 0; i < 7; i++) {
+        const w = incoming[i];
+        if (!w) {
+          segBits.push(null);
+        } else {
+          const src = resolveNode(w.fromNodeId);
+          if (cycleNodeIds.has(w.fromNodeId) || src.expr === 'LOOP') {
+            partOfCycle = true;
+          }
+          segBits.push(src.val);
+        }
+      }
+      if (partOfCycle) {
+        cycleNodeIds.add(nodeId);
+        sevenSegStates[nodeId] = [null, null, null, null, null, null, null];
+        nodeValues[nodeId] = null;
+        nodeExpressions[nodeId] = 'LOOP';
+      } else {
+        sevenSegStates[nodeId] = segBits;
+        const digit = decodeSevenSegDigit(segBits);
+        nodeValues[nodeId] = digit;
+        const activeList = segBits
+          .map((b, idx) => (b === 1 ? SEVEN_SEG_PIN_LABELS[idx] : null))
+          .filter(Boolean);
+        nodeExpressions[nodeId] =
+          activeList.length > 0
+            ? `Digit "${digit}" (segments: ${activeList.join(', ')})`
+            : 'All segments OFF';
       }
       visiting.delete(nodeId);
       visited.add(nodeId);
@@ -151,13 +191,15 @@ export const evaluateCircuit = (nodes = [], wires = []) => {
       };
     });
 
+  const hasSevenSeg = nodes.some((n) => n.type === 'SEVEN_SEG');
+
   const warnings = [];
   if (cycleNodeIds.size > 0) {
     warnings.push(
       'Feedback loop detected! Combinational logic circuits cannot wire an output back into an earlier input.'
     );
   }
-  if (outputs.length === 0 && nodes.length > 0) {
+  if (outputs.length === 0 && !hasSevenSeg && nodes.length > 0) {
     warnings.push(
       'Add an Output probe (F) and connect your final gate to see the binary output and Boolean expression.'
     );
@@ -170,6 +212,7 @@ export const evaluateCircuit = (nodes = [], wires = []) => {
   return {
     nodeValues,
     nodeExpressions,
+    sevenSegStates,
     wireValues,
     wireExpressions,
     outputs,

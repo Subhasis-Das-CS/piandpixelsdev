@@ -4,6 +4,8 @@ import {
   getInputPinPos,
   getOutputPinPos,
   stripOuterParens,
+  SEVEN_SEG_PIN_LABELS,
+  decodeSevenSegDigit,
 } from './gateDefinitions';
 import { evaluateCircuit, generateTruthTable } from './circuitEngine';
 
@@ -20,7 +22,17 @@ const buildBezierPath = (x1, y1, x2, y2) => {
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 };
 
-const renderPrintableGateSvg = (node, val) => {
+const PDF_SEVEN_SEG_POLYS = [
+  '50,24 102,24 95,33 57,33',
+  '104,26 112,33 108,80 100,74 102,35',
+  '100,88 108,82 104,130 96,136 96,94',
+  '45,137 94,137 88,128 52,128',
+  '43,88 51,94 49,126 41,134 39,94',
+  '47,26 54,35 52,74 44,80 43,34',
+  '47,81 55,76 95,76 101,81 94,87 54,87',
+];
+
+const renderPrintableGateSvg = (node, val, segBits) => {
   const { width: w, height: h } = getNodeDimensions(node);
   const inputs = getNodeInputCount(node);
   const isHigh = val === 1;
@@ -53,6 +65,36 @@ const renderPrintableGateSvg = (node, val) => {
         <text x="67" y="21" text-anchor="middle" font-size="12" font-weight="800" fill="${isHigh ? '#ecfdf5' : '#cbd5e1'}" font-family="monospace">${lbl}</text>
         <text x="67" y="40" text-anchor="middle" font-size="14" font-weight="900" fill="#ffffff" font-family="monospace">${disp}</text>
         <circle cx="0" cy="${h / 2}" r="4.5" fill="#ffffff" stroke="#1e293b" stroke-width="1.6" />
+      </g>
+    `;
+  }
+
+  if (node.type === 'SEVEN_SEG') {
+    const bits = Array.isArray(segBits) ? segBits : [0, 0, 0, 0, 0, 0, 0];
+    const digit = escapeHtml(decodeSevenSegDigit(bits));
+    const lbl = escapeHtml(node.label || '7-SEG');
+    const pinsMarkup = SEVEN_SEG_PIN_LABELS.map((pl, idx) => {
+      const ly = getInputPinPos(node, idx).y - node.y;
+      const on = bits[idx] === 1;
+      return `
+        <line x1="0" y1="${ly}" x2="16" y2="${ly}" stroke="${on ? '#dc2626' : '#475569'}" stroke-width="2.2" />
+        <circle cx="0" cy="${ly}" r="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" />
+        <text x="24" y="${ly + 3.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${on ? '#fca5a5' : '#94a3b8'}" font-family="monospace">${pl}</text>
+      `;
+    }).join('');
+    const segsMarkup = PDF_SEVEN_SEG_POLYS.map((pts, idx) => {
+      const on = bits[idx] === 1;
+      return `<polygon points="${pts}" fill="${on ? '#ef4444' : '#1e293b'}" stroke="${on ? '#fecaca' : '#0f172a'}" stroke-width="0.9" />`;
+    }).join('');
+    return `
+      <g transform="translate(${node.x}, ${node.y})">
+        ${pinsMarkup}
+        <rect x="16" y="0" width="${w - 16}" height="${h}" rx="12" fill="#0f172a" stroke="#334155" stroke-width="2" />
+        <rect x="32" y="14" width="${w - 42}" height="136" rx="9" fill="#020617" stroke="#334155" stroke-width="1.4" />
+        ${segsMarkup}
+        <text x="64" y="170" text-anchor="middle" font-size="10" font-weight="800" fill="#cbd5e1" font-family="monospace">${lbl}</text>
+        <rect x="96" y="156" width="26" height="19" rx="5" fill="#1e293b" />
+        <text x="109" y="169" text-anchor="middle" font-size="11.5" font-weight="900" fill="#fca5a5" font-family="monospace">${digit}</text>
       </g>
     `;
   }
@@ -150,11 +192,17 @@ const buildPrintableDiagramSvg = (nodes, wires, evaluation) => {
     .join('');
 
   const nodesMarkup = nodes
-    .map((n) => renderPrintableGateSvg(n, evaluation.nodeValues[n.id]))
+    .map((n) =>
+      renderPrintableGateSvg(
+        n,
+        evaluation.nodeValues[n.id],
+        evaluation.sevenSegStates?.[n.id]
+      )
+    )
     .join('');
 
   return `
-    <svg viewBox="${vx} ${vy} ${vw} ${vh}" width="100%" style="max-height:360px;display:block;margin:0 auto;" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="${vx} ${vy} ${vw} ${vh}" width="100%" style="max-height:440px;display:block;margin:0 auto;" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <pattern id="pdf-dots" width="20" height="20" patternUnits="userSpaceOnUse">
           <circle cx="2" cy="2" r="1" fill="#cbd5e1" />
@@ -428,19 +476,19 @@ export const exportCircuitPdf = ({
       width: 100%;
       border-collapse: collapse;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
+      font-size: 11px;
       text-align: center;
     }
     .tt-table th, .tt-table td {
       border: 1px solid #cbd5e1;
-      padding: 5px 8px;
+      padding: 4px 6px;
     }
     .tt-table thead th {
       background: #eff6ff;
       color: #1e3a8a;
       font-weight: 800;
     }
-    .tt-table .idx-col { background: #f8fafc; color: #64748b; font-weight: 700; width: 34px; }
+    .tt-table .idx-col { background: #f8fafc; color: #64748b; font-weight: 700; width: 32px; }
     .tt-table .out-col { border-left: 2px solid #94a3b8; }
     .tt-table thead th.out-col { background: #d1fae5; color: #065f46; }
     .tt-table .bit-1 { color: #1d4ed8; font-weight: 800; }
