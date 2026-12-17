@@ -10,6 +10,7 @@ import LogicLabShowcasePage from './pages/LogicLabShowcasePage';
 import PyqShowcasePage from './pages/PyqShowcasePage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import PiLogoMark from './components/PiLogoMark';
+import { isInstalledPortalApp } from './utils/appMode';
 import {
   BookOpen,
   FileText,
@@ -42,6 +43,16 @@ const getPageFromHash = () => {
   if (typeof window === 'undefined') return 'home';
   const hash = (window.location.hash || '').toLowerCase();
   const path = window.location.pathname.toLowerCase();
+
+  if (isInstalledPortalApp()) {
+    if (hash.startsWith('#/portal/logic-lab') || path.startsWith('/portal/logic-lab')) {
+      return 'portal-logic-lab';
+    }
+    if (hash.startsWith('#/portal/pyq') || path.startsWith('/portal/pyq')) {
+      return 'portal-pyq-papers';
+    }
+    return 'portal';
+  }
 
   if (hash.startsWith('#/practice-results')) return 'practice-results';
   if (path.startsWith('/notes') || hash.startsWith('#/notes')) return 'notes';
@@ -680,9 +691,10 @@ const App = () => {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // Regular homepage: WelcomeModal once per session
+  // Regular homepage: WelcomeModal once per session (suppressed inside installed Play Store app)
   const [showWelcomeModal, setShowWelcomeModal] = useState(() => {
     return (
+      !isInstalledPortalApp() &&
       !isSchoolPage &&
       getPageFromHash() === 'home' &&
       !sessionStorage.getItem('pi_pixels_welcome_dismissed')
@@ -691,7 +703,7 @@ const App = () => {
 
   // school.html ad landing page: Direct Enrollment Inquiry Modal immediately on load
   const [showEnrollModal, setShowEnrollModal] = useState(() => {
-    return isSchoolPage && getPageFromHash() === 'home';
+    return !isInstalledPortalApp() && isSchoolPage && getPageFromHash() === 'home';
   });
 
   const dismissWelcomeModal = () => {
@@ -797,6 +809,11 @@ const App = () => {
   };
 
   const handleBackHome = () => {
+    if (isInstalledPortalApp()) {
+      setCurrentPage('portal');
+      window.scrollTo(0, 0);
+      return;
+    }
     if (typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith('/practice')) {
       window.location.href = '/';
       return;
@@ -934,7 +951,7 @@ const App = () => {
           </div>
         </div>
         <p className="text-xs text-gray-500 mt-3.5 text-center italic">
-          * Displaying top 5 performers
+- Displaying top 5 performers
         </p>
       </div>
     );
@@ -2278,12 +2295,20 @@ const App = () => {
             <p>
               &copy; {new Date().getFullYear()} Pi &amp; Pixels - Academy of Computer Science. Founded by Subhasis Das. All rights reserved.
             </p>
-            <a
-              href="#/admin"
-              className="text-gray-500 hover:text-sky-400 transition-colors"
-            >
-              Admin Portal
-            </a>
+            <div className="flex items-center gap-4">
+              <a
+                href="/privacy/"
+                className="text-gray-400 hover:text-sky-400 transition-colors"
+              >
+                Privacy Policy
+              </a>
+              <a
+                href="#/admin"
+                className="text-gray-500 hover:text-sky-400 transition-colors"
+              >
+                Admin Portal
+              </a>
+            </div>
           </div>
         </div>
       </footer>

@@ -1,6 +1,14 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
 import PiLogoMark from '../components/PiLogoMark';
 import LogicLabCanvas from '../components/logic-lab/LogicLabCanvas';
+import SavedCircuitsBar from '../components/portal/SavedCircuitsBar';
+import {
+  saveLocalDraft,
+  loadLocalDraft,
+  clearLocalDraft,
+} from '../services/logicCircuitsService';
 import {
   GATE_TYPES,
   PALETTE_GROUPS,
@@ -82,10 +90,16 @@ const cloneGraph = (nodes, wires) => ({
 const LogicLabPage = ({
   onBackHome,
   embeddedInPortal = false,
+  uid = null,
   studentName = '',
+  classId = '',
   classLabel = '',
+  onDirtyChange,
 }) => {
   const initialPreset = ALL_PRESETS[0];
+
+  const [fallbackUid, setFallbackUid] = useState(null);
+  const effectiveUid = uid || fallbackUid;
 
   const [nodes, setNodes] = useState(() => cloneGraph(initialPreset.nodes, initialPreset.wires).nodes);
   const [wires, setWires] = useState(() => cloneGraph(initialPreset.nodes, initialPreset.wires).wires);
@@ -104,6 +118,12 @@ const LogicLabPage = ({
   const [truthTableOpen, setTruthTableOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
+  // Cloud Saved Circuits & Auto-Draft State
+  const [activeCircuitId, setActiveCircuitId] = useState(null);
+  const [activeCircuitName, setActiveCircuitName] = useState(initialPreset?.name || '');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState(null);
+
   // Expression-to-Circuit & Minimizer State
   const [exprOpen, setExprOpen] = useState(true);
   const [exprInput, setExprInput] = useState("A'B + AB' + AB");
@@ -111,11 +131,80 @@ const LogicLabPage = ({
   const [minimizerReport, setMinimizerReport] = useState(null);
   const [activeBuiltMode, setActiveBuiltMode] = useState(null);
 
+  // Support cloud saving even when opened standalone outside PortalPage
+  useEffect(() => {
+    if (uid || !auth) return;
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setFallbackUid(u?.uid || null);
+    });
+    return () => unsub();
+  }, [uid]);
+
   useEffect(() => {
     if (!embeddedInPortal) {
       document.title = 'Logic Gate Lab (Interactive Simulator) — Pi & Pixels';
     }
   }, [embeddedInPortal]);
+
+  // Sync unsaved state up to PortalPage tab guard
+  useEffect(() => {
+    onDirtyChange?.(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  // Warn before closing/reloading browser tab with unsaved circuit edits
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // Check for recoverable local draft on load / sign-in
+  useEffect(() => {
+    const draft = loadLocalDraft(effectiveUid);
+    if (draft && Array.isArray(draft.nodes) && draft.nodes.length > 0) {
+      setPendingDraft(draft);
+    } else {
+      setPendingDraft(null);
+    }
+  }, [effectiveUid]);
+
+  // Debounced local auto-draft so accidental refreshes never lose unsaved work
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const timer = setTimeout(() => {
+      if (nodes.length === 0) {
+        clearLocalDraft(effectiveUid);
+        return;
+      }
+      saveLocalDraft(effectiveUid, {
+        id: activeCircuitId,
+        name: activeCircuitName,
+        nodes,
+        wires,
+        exprInput,
+        liveMode,
+        savedAt: new Date().toISOString(),
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    hasUnsavedChanges,
+    effectiveUid,
+    activeCircuitId,
+    activeCircuitName,
+    nodes,
+    wires,
+    exprInput,
+    liveMode,
+  ]);
 
   const pushHistory = useCallback(() => {
     setPast((prev) => [...prev.slice(-29), cloneGraph(nodes, wires)]);
@@ -137,6 +226,7 @@ const LogicLabPage = ({
       setSelectedWireId(null);
       setHasRun(true);
       setActiveBuiltMode(modeTag);
+      setHasUnsavedChanges(true);
       setFitTrigger((n) => n + 1);
     },
     [pushHistory]
@@ -207,6 +297,7 @@ const LogicLabPage = ({
     setWires(prev.wires);
     setSelectedNodeId(null);
     setSelectedWireId(null);
+    setHasUnsavedChanges(true);
   }, [past, nodes, wires]);
 
   const handleRedo = useCallback(() => {
@@ -218,6 +309,7 @@ const LogicLabPage = ({
     setWires(next.wires);
     setSelectedNodeId(null);
     setSelectedWireId(null);
+    setHasUnsavedChanges(true);
   }, [future, nodes, wires]);
 
   const handleClearCanvas = () => {
@@ -229,11 +321,18 @@ const LogicLabPage = ({
     setSelectedWireId(null);
     setHasRun(false);
     setMinimizerReport(null);
+    setHasUnsavedChanges(true);
   };
 
   const handleLoadPreset = (presetId) => {
     const preset = ALL_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    if (
+      hasUnsavedChanges &&
+      !window.confirm('You have unsaved changes. Load this preset anyway?')
+    ) {
+      return;
+    }
     pushHistory();
     const cloned = cloneGraph(preset.nodes, preset.wires);
     setNodes(cloned.nodes);
@@ -241,8 +340,118 @@ const LogicLabPage = ({
     setSelectedNodeId(null);
     setSelectedWireId(null);
     setMinimizerReport(null);
+    setActiveBuiltMode(null);
+    setActiveCircuitId(null);
+    setActiveCircuitName(preset.name);
+    setHasUnsavedChanges(false);
+    clearLocalDraft(effectiveUid);
+    setPendingDraft(null);
     setHasRun(true);
     setFitTrigger((n) => n + 1);
+  };
+
+  // Cloud Circuit Save / Load / New / Draft Handlers
+  const getCircuitSnapshot = useCallback(
+    () => ({
+      circuitState: {
+        nodes: nodes.map((n) => ({ ...n })),
+        wires: wires.map((w) => ({ ...w })),
+        exprInput,
+        liveMode,
+        classId: classId || '',
+      },
+      gateCount: nodes.filter((n) => n.type !== 'INPUT' && n.type !== 'OUTPUT').length,
+      wireCount: wires.length,
+    }),
+    [nodes, wires, exprInput, liveMode, classId]
+  );
+
+  const handleCircuitLoaded = useCallback(
+    ({ id, name, circuitState }) => {
+      const loadedNodes = Array.isArray(circuitState?.nodes)
+        ? circuitState.nodes.map((n) => ({ ...n }))
+        : [];
+      const loadedWires = Array.isArray(circuitState?.wires)
+        ? circuitState.wires.map((w) => ({ ...w }))
+        : [];
+
+      pushHistory();
+      setNodes(loadedNodes);
+      setWires(loadedWires);
+      if (typeof circuitState?.exprInput === 'string') {
+        setExprInput(circuitState.exprInput);
+      }
+      if (typeof circuitState?.liveMode === 'boolean') {
+        setLiveMode(circuitState.liveMode);
+      }
+      setSelectedNodeId(null);
+      setSelectedWireId(null);
+      setMinimizerReport(null);
+      setActiveBuiltMode(null);
+      setHasRun(true);
+      setActiveCircuitId(id);
+      setActiveCircuitName(name);
+      setHasUnsavedChanges(false);
+      clearLocalDraft(effectiveUid);
+      setPendingDraft(null);
+      setFitTrigger((n) => n + 1);
+    },
+    [pushHistory, effectiveUid]
+  );
+
+  const handleCircuitSaved = useCallback(
+    ({ id, name }) => {
+      setActiveCircuitId(id);
+      setActiveCircuitName(name);
+      setHasUnsavedChanges(false);
+      clearLocalDraft(effectiveUid);
+      setPendingDraft(null);
+    },
+    [effectiveUid]
+  );
+
+  const handleNewCircuit = useCallback(() => {
+    pushHistory();
+    setNodes([]);
+    setWires([]);
+    setSelectedNodeId(null);
+    setSelectedWireId(null);
+    setMinimizerReport(null);
+    setActiveBuiltMode(null);
+    setHasRun(false);
+    setActiveCircuitId(null);
+    setActiveCircuitName('');
+    setHasUnsavedChanges(false);
+    clearLocalDraft(effectiveUid);
+    setPendingDraft(null);
+  }, [pushHistory, effectiveUid]);
+
+  const handleRestoreDraft = () => {
+    if (!pendingDraft) return;
+    pushHistory();
+    setNodes(pendingDraft.nodes.map((n) => ({ ...n })));
+    setWires((pendingDraft.wires || []).map((w) => ({ ...w })));
+    if (typeof pendingDraft.exprInput === 'string') {
+      setExprInput(pendingDraft.exprInput);
+    }
+    if (typeof pendingDraft.liveMode === 'boolean') {
+      setLiveMode(pendingDraft.liveMode);
+    }
+    setActiveCircuitId(pendingDraft.id || null);
+    setActiveCircuitName(pendingDraft.name || '');
+    setSelectedNodeId(null);
+    setSelectedWireId(null);
+    setMinimizerReport(null);
+    setActiveBuiltMode(null);
+    setHasRun(true);
+    setHasUnsavedChanges(true);
+    setPendingDraft(null);
+    setFitTrigger((n) => n + 1);
+  };
+
+  const handleDiscardDraft = () => {
+    clearLocalDraft(effectiveUid);
+    setPendingDraft(null);
   };
 
   const handleAddComponent = (type) => {
@@ -283,6 +492,7 @@ const LogicLabPage = ({
     setNodes((prev) => [...prev, newNode]);
     setSelectedNodeId(newNode.id);
     setSelectedWireId(null);
+    setHasUnsavedChanges(true);
     markDirtyIfManual();
   };
 
@@ -309,6 +519,7 @@ const LogicLabPage = ({
     };
     setNodes((prev) => [...prev, clone]);
     setSelectedNodeId(clone.id);
+    setHasUnsavedChanges(true);
     markDirtyIfManual();
   }, [nodes, selectedNodeId, pushHistory, markDirtyIfManual]);
 
@@ -320,11 +531,13 @@ const LogicLabPage = ({
     setWires((prev) =>
       prev.filter((w) => !(w.toNodeId === nodeId && w.toPin >= nextCount))
     );
+    setHasUnsavedChanges(true);
     markDirtyIfManual();
   };
 
   const handleMoveNode = useCallback((nodeId, x, y) => {
     setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, x, y } : n)));
+    setHasUnsavedChanges(true);
   }, []);
 
   const handleToggleInput = useCallback(
@@ -371,6 +584,7 @@ const LogicLabPage = ({
           },
         ];
       });
+      setHasUnsavedChanges(true);
       markDirtyIfManual();
     },
     [pushHistory, markDirtyIfManual]
@@ -386,11 +600,13 @@ const LogicLabPage = ({
         )
       );
       setSelectedNodeId(null);
+      setHasUnsavedChanges(true);
       markDirtyIfManual();
     } else if (selectedWireId) {
       pushHistory();
       setWires((prev) => prev.filter((w) => w.id !== selectedWireId));
       setSelectedWireId(null);
+      setHasUnsavedChanges(true);
       markDirtyIfManual();
     }
   }, [selectedNodeId, selectedWireId, pushHistory, markDirtyIfManual]);
@@ -446,6 +662,7 @@ const LogicLabPage = ({
         n.id === nodeId ? { ...n, label: nextLabel.slice(0, 6) } : n
       )
     );
+    setHasUnsavedChanges(true);
   };
 
   const handleCopyExpr = (id, text) => {
@@ -535,6 +752,65 @@ const LogicLabPage = ({
             : 'max-w-[1780px] w-full mx-auto flex-1 p-3 sm:p-5 lg:px-6 space-y-4'
         }
       >
+        {/* Cloud Saved Circuits Bar (Signed-In) or Sign-In Prompt (Public Standalone) */}
+        {effectiveUid ? (
+          <SavedCircuitsBar
+            uid={effectiveUid}
+            activeCircuitId={activeCircuitId}
+            activeCircuitName={activeCircuitName}
+            hasUnsavedChanges={hasUnsavedChanges}
+            getCircuitSnapshot={getCircuitSnapshot}
+            onCircuitLoaded={handleCircuitLoaded}
+            onCircuitSaved={handleCircuitSaved}
+            onNewCircuit={handleNewCircuit}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-xs">
+            <span className="flex items-center gap-2 text-slate-200 font-semibold">
+              <Cpu className="h-4 w-4 text-sky-400 shrink-0" />
+              Sign in to the Student Portal to save your named circuits and continue them anytime on phone or laptop.
+            </span>
+            <a
+              href="#/portal"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold shrink-0"
+            >
+              <GraduationCap className="h-3.5 w-3.5" /> Sign In to Save
+            </a>
+          </div>
+        )}
+
+        {/* Recoverable Unsaved Local Draft Banner */}
+        {pendingDraft && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <span className="flex items-center gap-2 font-semibold">
+              <RotateCcw className="h-4 w-4 text-amber-600 shrink-0" />
+              Unsaved local draft found
+              {pendingDraft.name ? (
+                <>
+                  {' '}for <strong>&ldquo;{pendingDraft.name}&rdquo;</strong>
+                </>
+              ) : null}{' '}
+              ({pendingDraft.nodes.length} components).
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRestoreDraft}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold"
+              >
+                Restore Draft
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main Control Toolbar */}
         <div className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">

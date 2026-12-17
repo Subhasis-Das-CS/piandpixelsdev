@@ -6,7 +6,15 @@ import {
   GoogleAuthProvider,
   reauthenticateWithPopup,
 } from 'firebase/auth';
-import { collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+} from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PiLoader from '../components/portal/PiLoader';
 import PiLogoMark from '../components/PiLogoMark';
@@ -84,6 +92,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const [practiceStartMode, setPracticeStartMode] = useState('topics');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [reportedQuestion, setReportedQuestion] = useState(null);
+  const [logicLabDirty, setLogicLabDirty] = useState(false);
 
   const syncTimerRef = useRef(null);
   const cloudTopicsRef = useRef([]);
@@ -296,11 +305,37 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     isPreviewMode: isPreviewingOtherClass,
   });
 
-  const handleNotificationNavigate = (targetTab) => {
-    if (!targetTab) return;
-    if (targetTab === 'practice') setPracticeStartMode('topics');
-    setActiveTab(targetTab);
+  // Centralized tab switcher that protects unsaved Logic Gate Lab circuits
+  const handleTabChange = (nextTab) => {
+    if (!nextTab) return;
+    if (
+      activeTab === 'logic-lab' &&
+      nextTab !== 'logic-lab' &&
+      logicLabDirty &&
+      !window.confirm('You have unsaved changes in Logic Gate Lab. Leave without saving?')
+    ) {
+      return;
+    }
+    if (nextTab !== 'logic-lab') setLogicLabDirty(false);
+    if (nextTab === 'practice') setPracticeStartMode('topics');
+    setActiveTab(nextTab);
     setSidebarOpen(false);
+  };
+
+  const handleNotificationNavigate = (targetTab) => {
+    handleTabChange(targetTab);
+  };
+
+  const handleBackHomeSafe = () => {
+    if (
+      activeTab === 'logic-lab' &&
+      logicLabDirty &&
+      !window.confirm('You have unsaved changes in Logic Gate Lab. Leave without saving?')
+    ) {
+      return;
+    }
+    setLogicLabDirty(false);
+    onBackHome?.();
   };
 
   // Debounced cloud sync to practice_progress/{uid} & public_profiles/{uid}
@@ -469,8 +504,16 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   };
 
   const handleSignOut = async () => {
+    if (
+      activeTab === 'logic-lab' &&
+      logicLabDirty &&
+      !window.confirm('You have unsaved changes in Logic Gate Lab. Sign out without saving?')
+    ) {
+      return;
+    }
     await signOut(auth);
     setAdminPreviewClassId(null);
+    setLogicLabDirty(false);
     setProfile(null);
     setAnswers({});
     setBookmarks({});
@@ -503,6 +546,22 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
       await reauthenticateWithPopup(authUser, provider);
     }
 
+    // Remove all saved Logic Gate Lab circuits inside users/{uid}/logic_circuits
+    try {
+      const circuitsSnap = await getDocs(collection(db, 'users', uid, 'logic_circuits'));
+      if (!circuitsSnap.empty) {
+        await Promise.all(circuitsSnap.docs.map((d) => deleteDoc(d.ref)));
+      }
+    } catch (err) {
+      console.warn('Could not clean up logic_circuits subcollection:', err);
+    }
+
+    try {
+      localStorage.removeItem(`pi_pixels_logic_draft_${uid}`);
+    } catch {
+      // Ignore storage access errors
+    }
+
     // Remove student's private profile, public leaderboard card, and practice progress
     await Promise.all([
       deleteDoc(doc(db, 'users', uid)),
@@ -525,6 +584,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     }
 
     setAdminPreviewClassId(null);
+    setLogicLabDirty(false);
     setProfile(null);
     setAnswers({});
     setBookmarks({});
@@ -532,7 +592,6 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     setCloudPracticeTopics([]);
     setCloudPyqPapers([]);
   };
-
 
   if (!authReady || profileLoading) {
     return (
@@ -630,10 +689,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
         {/* Mini Student Card */}
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('profile');
-            setSidebarOpen(false);
-          }}
+          onClick={() => handleTabChange('profile')}
           className="p-4 border-b border-slate-800 flex items-center gap-3 text-left hover:bg-slate-900 transition-colors"
         >
           <div
@@ -658,11 +714,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  if (item.id === 'practice') setPracticeStartMode('topics');
-                  setActiveTab(item.id);
-                  setSidebarOpen(false);
-                }}
+                onClick={() => handleTabChange(item.id)}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                   active
                     ? 'bg-blue-600 text-white shadow-sm'
@@ -691,7 +743,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
           {!isAppMode && (
             <button
               type="button"
-              onClick={onBackHome}
+              onClick={handleBackHomeSafe}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Main Website
@@ -769,7 +821,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
             </span>
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
+              onClick={() => handleTabChange('profile')}
               className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-xs font-extrabold transition-colors"
             >
               <Trophy className="h-3.5 w-3.5 text-blue-600" /> Lv.{metrics.levelInfo.level} ({metrics.xp} XP)
@@ -813,14 +865,14 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               activityLog={activityLog}
               onOpenPractice={() => {
                 setPracticeStartMode('topics');
-                setActiveTab('practice');
+                handleTabChange('practice');
               }}
               onOpenMistakes={() => {
                 setPracticeStartMode('mistakes');
                 setActiveTab('practice');
               }}
-              onOpenNotes={() => setActiveTab('notes')}
-              onOpenProfile={() => setActiveTab('profile')}
+              onOpenNotes={() => handleTabChange('notes')}
+              onOpenProfile={() => handleTabChange('profile')}
             />
           )}
 
@@ -836,10 +888,10 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               onSelectAnswer={handleSelectAnswer}
               onRetryQuestion={handleRetryQuestion}
               onToggleBookmark={handleToggleBookmark}
-              onOpenNotes={() => setActiveTab('notes')}
+              onOpenNotes={() => handleTabChange('notes')}
               onReportQuestion={(qMeta) => {
                 setReportedQuestion(qMeta);
-                setActiveTab('support');
+                handleTabChange('support');
               }}
             />
           )}
@@ -849,7 +901,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               classId={effectiveClassId}
               papers={classPyqPapers}
               isAdmin={isAdmin}
-              onOpenAdminUpload={() => setActiveTab('admin-pyqs')}
+              onOpenAdminUpload={() => handleTabChange('admin-pyqs')}
             />
           )}
 
@@ -877,19 +929,19 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
             <NotesPage
               embeddedInPortal
               initialClassId={effectiveClassId}
-              onNavigatePortalTab={(tab) => {
-                if (tab === 'practice') setPracticeStartMode('topics');
-                setActiveTab(tab);
-              }}
-              onBackHome={() => setActiveTab('dashboard')}
+              onNavigatePortalTab={(tab) => handleTabChange(tab)}
+              onBackHome={() => handleTabChange('dashboard')}
             />
           )}
 
           {activeTab === 'logic-lab' && (
             <LogicLabPage
               embeddedInPortal
+              uid={authUser.uid}
               studentName={profile?.name || ''}
+              classId={effectiveClassId}
               classLabel={classLabel}
+              onDirtyChange={setLogicLabDirty}
             />
           )}
 
