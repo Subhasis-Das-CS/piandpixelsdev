@@ -7,7 +7,7 @@ import katex from 'katex';
 export const PI_PIXELS_WEBSITE_URL = 'https://piandpixels.in';
 export const PI_PIXELS_PORTAL_URL = 'https://piandpixels.in/#/portal';
 export const PI_PIXELS_APP_URL =
-  'https://play.google.com/store/search?q=Pi%20and%20Pixels&c=apps';
+  'https://play.google.com/store/apps/details?id=in.piandpixels.portal';
 export const PI_PIXELS_LOGO_PATH = '/logo.png';
 
 const escapeHtml = (str = '') =>
@@ -364,7 +364,7 @@ const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
         ${headerLogoHtml}
         <div>
           <div class="brand-name">Pi &amp; Pixels — Academy of Computer Science</div>
-          <div class="brand-sub">Guided by Subhasis Das • ICSE &amp; ISC Computer Science Specialists</div>
+          <div class="brand-sub">Guided by Subhasis Das • Computer Science School & UG CS Students</div>
         </div>
       </div>
       <div class="brand-right">
