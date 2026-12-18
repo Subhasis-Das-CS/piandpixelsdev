@@ -7,7 +7,7 @@ import katex from 'katex';
 export const PI_PIXELS_WEBSITE_URL = 'https://piandpixels.in';
 export const PI_PIXELS_PORTAL_URL = 'https://piandpixels.in/#/portal';
 export const PI_PIXELS_APP_URL =
-  'https://play.google.com/store/apps/details?id=in.piandpixels.portal';
+  'https://play.google.com/store/search?q=Pi%20and%20Pixels&c=apps';
 export const PI_PIXELS_LOGO_PATH = '/logo.png';
 
 const escapeHtml = (str = '') =>
@@ -39,7 +39,50 @@ const FALLBACK_LOGO_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2
   <rect x="75" y="22" width="7" height="7" fill="#f5f5ef"/>
 </svg>`;
 
-const buildBrandLogoHtml = (className = 'brand-logo') => {
+let cachedLogoDataUrl = undefined;
+
+// Preloads the Pi & Pixels circular logo as an inline Data URL so html2canvas never drops or CORS-blocks it
+const loadLogoDataUrl = async () => {
+  if (cachedLogoDataUrl !== undefined) return cachedLogoDataUrl;
+
+  const candidates = [
+    toAbsoluteUrl(PI_PIXELS_LOGO_PATH),
+    toAbsoluteUrl('/icons/icon-192.png'),
+    toAbsoluteUrl('/favicon.png'),
+  ];
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      if (dataUrl) {
+        cachedLogoDataUrl = dataUrl;
+        return dataUrl;
+      }
+    } catch {
+      // Try next fallback candidate
+    }
+  }
+
+  cachedLogoDataUrl = null;
+  return null;
+};
+
+const buildBrandLogoHtml = (className = 'brand-logo', inlineDataUrl = undefined) => {
+  if (inlineDataUrl) {
+    return `<span class="${className}"><img src="${inlineDataUrl}" alt="Pi &amp; Pixels Logo" /></span>`;
+  }
+  if (inlineDataUrl === null) {
+    return `<span class="${className}">${FALLBACK_LOGO_SVG}</span>`;
+  }
+
   const primary = toAbsoluteUrl(PI_PIXELS_LOGO_PATH);
   const fb1 = toAbsoluteUrl('/icons/icon-192.png');
   const fb2 = toAbsoluteUrl('/favicon.png');
@@ -256,13 +299,13 @@ export const buildSamplePaperShareText = (paper, classLabel = '') => {
   ].join('\n');
 };
 
-const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
+const buildSheetInnerHtml = (paper, { classLabel = '', logoDataUrl = undefined } = {}) => {
   const isPyq = paper.paperKind === 'pyq';
   const paperTypeBadge = isPyq ? '100% Free Board PYQ' : '100% Free Sample Paper';
   const paperTypeNoun = isPyq ? 'Board PYQ Papers' : 'Sample Papers';
   const diagramSvgMap = captureRenderedDiagrams(paper.id);
-  const headerLogoHtml = buildBrandLogoHtml('brand-logo');
-  const ctaLogoHtml = buildBrandLogoHtml('cta-logo');
+  const headerLogoHtml = buildBrandLogoHtml('brand-logo', logoDataUrl);
+  const ctaLogoHtml = buildBrandLogoHtml('cta-logo', logoDataUrl);
 
   const sectionsHtml = (paper.sections || [])
     .map((sec) => {
@@ -284,7 +327,7 @@ const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
                                 (opt, oi) => `
                               <div class="option-item">
                                 <span class="opt-letter">(${String.fromCharCode(97 + oi)})</span>
-                                <span>${formatRichTextHtml(opt)}</span>
+                                <span class="opt-text">${formatRichTextHtml(opt)}</span>
                               </div>
                             `
                               )
@@ -320,7 +363,7 @@ const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
           return `
             <div class="question-card ${hasSub ? 'multi-q' : 'single-q'}">
               <div class="q-header">
-                <div>
+                <div class="q-header-text">
                   <h3 class="q-title">${escapeHtml(q.heading)}</h3>
                   ${q.instruction ? `<p class="q-instruction">${formatRichTextHtml(q.instruction)}</p>` : ''}
                 </div>
@@ -362,33 +405,33 @@ const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
     <div class="brand-bar">
       <div class="brand-left">
         ${headerLogoHtml}
-        <div>
+        <div class="brand-text">
           <div class="brand-name">Pi &amp; Pixels — Academy of Computer Science</div>
-          <div class="brand-sub">Guided by Subhasis Das • Computer Science School & UG CS Students</div>
+          <div class="brand-sub">Guided by Subhasis Das • ICSE &amp; ISC Computer Science</div>
         </div>
       </div>
       <div class="brand-right">
-        <div class="free-pill">${paperTypeBadge}</div><br/>
-        <a href="${PI_PIXELS_WEBSITE_URL}" target="_blank" rel="noopener">piandpixels.in</a> • Call/WhatsApp: 7449858122
+        <div><span class="free-pill">${paperTypeBadge}</span></div>
+        <div class="brand-contact"><a href="${PI_PIXELS_WEBSITE_URL}" target="_blank" rel="noopener">piandpixels.in</a> • 7449858122</div>
       </div>
     </div>
 
     <div class="solution-strip">
       <span>
-        <strong>Question Paper Only (Without Solutions).</strong> All ${paperTypeNoun} &amp; Solutions are <strong>100% Free of Cost</strong>.
+        <strong>Question Paper Only (No Solutions).</strong> All ${paperTypeNoun} &amp; Solutions are <strong>100% Free</strong>.
       </span>
       <span>
         Solutions:
         <a href="${PI_PIXELS_PORTAL_URL}" target="_blank" rel="noopener">Pi &amp; Pixels Website</a>
         &nbsp;|&nbsp;
-        <a href="${PI_PIXELS_APP_URL}" target="_blank" rel="noopener">Download Pi &amp; Pixels App</a>
+        <a href="${PI_PIXELS_APP_URL}" target="_blank" rel="noopener">Pi &amp; Pixels App</a>
       </span>
     </div>
 
     <header class="masthead">
       <div class="masthead-meta">
         <span>${escapeHtml(paper.paperCode || '')}</span>
-        <span>${escapeHtml(paper.examTitle || '')}${classLabel ? ` (${escapeHtml(classLabel)})` : ''}</span>
+        <span class="masthead-exam">${escapeHtml(paper.examTitle || '')}${classLabel ? ` (${escapeHtml(classLabel)})` : ''}</span>
       </div>
       <h1 class="subject-title">${escapeHtml(paper.subject || '')}</h1>
       <div class="exam-specs">
@@ -436,34 +479,42 @@ const buildSheetInnerHtml = (paper, { classLabel = '' } = {}) => {
   `;
 };
 
-// Shared scoped sheet CSS (works both inside #pp-pdf-root for html2pdf and inside .sheet for print popup)
-const buildSheetCss = (scope = '.sheet') => `
+// Shared scoped sheet CSS.
+// When forHtml2Canvas=true, applies exact 100%-container sizing and html2canvas baseline alignment fixes.
+const buildSheetCss = (scope = '.sheet', { forHtml2Canvas = false } = {}) => `
   ${scope} {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     color: #0f172a;
     background: #ffffff;
-    line-height: 1.5;
+    line-height: 1.48;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  ${scope} * { box-sizing: border-box; }
+  ${scope} *, ${scope} *::before, ${scope} *::after { box-sizing: border-box; }
   ${scope} .katex-mathml { display: none !important; }
 
   ${scope} .brand-bar {
     background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #1d4ed8 100%);
     color: #ffffff;
-    padding: 14px 22px;
+    padding: 12px 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  ${scope} .brand-left { display: flex; align-items: center; gap: 12px; }
+  ${scope} .brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  ${scope} .brand-text { min-width: 0; }
   ${scope} .brand-logo {
-    width: 46px;
-    height: 46px;
+    width: 42px;
+    height: 42px;
     border-radius: 999px;
     overflow: hidden;
     border: 2px solid rgba(255, 255, 255, 0.85);
@@ -476,28 +527,30 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .brand-logo img,
   ${scope} .brand-logo .logo-svg-fallback,
   ${scope} .brand-logo svg { width: 100%; height: 100%; display: block; object-fit: cover; }
-  ${scope} .brand-name { font-size: 17px; font-weight: 900; letter-spacing: 0.3px; line-height: 1.15; color: #ffffff; }
-  ${scope} .brand-sub { font-size: 11px; color: #bae6fd; font-weight: 600; margin-top: 2px; }
-  ${scope} .brand-right { text-align: right; font-size: 11px; line-height: 1.45; color: #ffffff; }
+  ${scope} .brand-name { font-size: 15px; font-weight: 900; letter-spacing: 0.2px; line-height: 1.2; color: #ffffff; }
+  ${scope} .brand-sub { font-size: 10.5px; color: #bae6fd; font-weight: 600; margin-top: 2px; line-height: 1.25; }
+  ${scope} .brand-right { text-align: right; font-size: 10.5px; line-height: 1.4; color: #ffffff; flex-shrink: 0; }
+  ${scope} .brand-contact { margin-top: 4px; white-space: nowrap; }
   ${scope} .free-pill {
     display: inline-block;
     background: #10b981;
     color: #ffffff;
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
-    padding: 2px 8px;
+    letter-spacing: 0.5px;
+    line-height: 1.2;
+    padding: ${forHtml2Canvas ? '2px 9px 6px 9px' : '3px 9px'};
     border-radius: 999px;
-    margin-bottom: 4px;
+    white-space: nowrap;
   }
   ${scope} .brand-right a { color: #e0f2fe; text-decoration: underline; font-weight: 700; }
 
   ${scope} .solution-strip {
     background: #eff6ff;
     border-bottom: 1px solid #bfdbfe;
-    padding: 7px 22px;
-    font-size: 11px;
+    padding: 7px 18px;
+    font-size: 10.5px;
     color: #1e3a8a;
     display: flex;
     flex-wrap: wrap;
@@ -510,7 +563,7 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .solution-strip a { color: #1d4ed8; font-weight: 800; text-decoration: underline; }
 
   ${scope} .masthead {
-    padding: 16px 24px;
+    padding: 14px 18px;
     border-bottom: 2px solid #0f172a;
     background: #ffffff;
     break-inside: avoid;
@@ -519,20 +572,23 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .masthead-meta {
     display: flex;
     justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     color: #334155;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     margin-bottom: 8px;
   }
+  ${scope} .masthead-exam { text-align: right; }
   ${scope} .subject-title {
     text-align: center;
     font-family: Georgia, 'Times New Roman', serif;
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 900;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
     text-transform: uppercase;
     margin: 0;
     color: #020617;
@@ -540,61 +596,61 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .exam-specs {
     display: flex;
     justify-content: center;
-    gap: 28px;
+    gap: 24px;
     margin-top: 6px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
     color: #0f172a;
   }
   ${scope} .instructions-box {
-    margin-top: 12px;
-    padding: 10px 14px;
+    margin-top: 10px;
+    padding: 9px 12px;
     border: 1px solid #94a3b8;
     border-radius: 8px;
     background: #ffffff;
     font-family: Georgia, 'Times New Roman', serif;
-    font-size: 11.5px;
+    font-size: 11px;
     color: #1e293b;
   }
   ${scope} .instructions-box p { margin: 2.5px 0; }
   ${scope} .instructions-box p:nth-child(2) { font-style: italic; font-weight: 700; color: #020617; }
 
-  ${scope} .paper-body { display: block; padding: 16px 24px 24px 24px; }
-  ${scope} .paper-section { display: block; margin-bottom: 20px; }
+  ${scope} .paper-body { display: block; padding: 14px 18px 20px 18px; }
+  ${scope} .paper-section { display: block; margin-bottom: 18px; }
   ${scope} .section-banner {
     display: block;
     text-align: center;
     border-top: 2px solid #0f172a;
     border-bottom: 2px solid #0f172a;
     background: #ffffff;
-    padding: 7px 12px;
-    margin-bottom: 12px;
+    padding: 7px 10px;
+    margin-bottom: 11px;
     break-inside: avoid;
     page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }
-  ${scope} .part-label { font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: #1e3a8a; text-transform: uppercase; }
+  ${scope} .part-label { font-size: 10px; font-weight: 800; letter-spacing: 0.9px; color: #1e3a8a; text-transform: uppercase; }
   ${scope} .section-title {
     margin: 2px 0 0 0;
     font-family: Georgia, 'Times New Roman', serif;
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 900;
     text-transform: uppercase;
     color: #020617;
   }
   ${scope} .section-marks { font-weight: 700; color: #1e293b; margin-left: 4px; }
-  ${scope} .section-subtitle { margin: 3px 0 0 0; font-size: 12px; font-style: italic; color: #334155; }
+  ${scope} .section-subtitle { margin: 3px 0 0 0; font-size: 11.5px; font-style: italic; color: #334155; }
   ${scope} .section-note {
     background: #ffffff;
     border: 1px solid #94a3b8;
     border-left: 3px solid #475569;
     border-radius: 6px;
-    padding: 8px 12px;
-    font-size: 11.5px;
+    padding: 7px 11px;
+    font-size: 11px;
     font-style: italic;
     color: #1e293b;
-    margin-bottom: 12px;
+    margin-bottom: 11px;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -603,8 +659,8 @@ const buildSheetCss = (scope = '.sheet') => `
     display: block;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
-    padding: 13px 15px;
-    margin-bottom: 14px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
     background: #ffffff;
   }
   ${scope} .question-card.single-q { break-inside: avoid; page-break-inside: avoid; }
@@ -615,78 +671,91 @@ const buildSheetCss = (scope = '.sheet') => `
     gap: 10px;
     border-bottom: 1px solid #cbd5e1;
     padding-bottom: 7px;
-    margin-bottom: 9px;
+    margin-bottom: 8px;
     break-inside: avoid;
     page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }
-  ${scope} .q-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 15px; font-weight: 900; color: #020617; }
-  ${scope} .q-instruction { margin: 3px 0 0 0; font-size: 11.5px; font-style: italic; color: #334155; }
+  ${scope} .q-header-text { min-width: 0; flex: 1; }
+  ${scope} .q-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 14.5px; font-weight: 900; color: #020617; }
+  ${scope} .q-instruction { margin: 3px 0 0 0; font-size: 11px; font-style: italic; color: #334155; }
   ${scope} .marks-box {
+    display: inline-block;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 800;
+    line-height: 1.2;
     background: #ffffff;
     border: 1px solid #64748b;
     border-radius: 6px;
-    padding: 2px 8px;
+    padding: ${forHtml2Canvas ? '1px 7px 5px 7px' : '2px 7px'};
     white-space: nowrap;
     color: #0f172a;
+    flex-shrink: 0;
   }
-  ${scope} .q-prompt { font-size: 13px; color: #0f172a; margin-bottom: 8px; }
+  ${scope} .q-prompt { font-size: 12.5px; color: #0f172a; margin-bottom: 7px; min-width: 0; overflow-wrap: break-word; }
   ${scope} .math-inline { display: inline-block; vertical-align: baseline; margin: 0 1px; }
-  ${scope} .math-display { margin: 8px 0; text-align: center; overflow-x: auto; }
+  ${scope} .math-display { margin: 7px 0; text-align: center; overflow-x: auto; }
 
   ${scope} .sub-list { display: block; }
   ${scope} .sub-item {
     display: block;
     border-top: 1px solid #e2e8f0;
-    margin-top: 10px;
-    padding-top: 9px;
+    margin-top: 9px;
+    padding-top: 8px;
     break-inside: avoid;
     page-break-inside: avoid;
   }
   ${scope} .sub-item:first-child { border-top: none; margin-top: 0; padding-top: 0; }
-  ${scope} .sub-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-  ${scope} .sub-body { display: flex; align-items: flex-start; gap: 8px; flex: 1; }
-  ${scope} .sub-label { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 13px; color: #020617; flex-shrink: 0; }
-  ${scope} .sub-prompt { font-size: 13px; color: #0f172a; flex: 1; }
+  ${scope} .sub-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  ${scope} .sub-body { display: flex; align-items: flex-start; gap: 7px; flex: 1; min-width: 0; }
+  ${scope} .sub-label { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 12.5px; color: #020617; flex-shrink: 0; }
+  ${scope} .sub-prompt { font-size: 12.5px; color: #0f172a; flex: 1; min-width: 0; overflow-wrap: break-word; }
   ${scope} .marks-badge {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     color: #0f172a;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
-  ${scope} .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 7px 0 0 24px; }
+  ${scope} .options-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 10px;
+    margin: 7px 0 0 22px;
+  }
   ${scope} .option-item {
-    font-size: 12px;
-    padding: 4px 8px;
+    font-size: 11.5px;
+    padding: ${forHtml2Canvas ? '3px 8px 6px 8px' : '4px 8px'};
     border: 1px solid #cbd5e1;
     border-radius: 6px;
     background: #ffffff;
     color: #0f172a;
     display: flex;
-    gap: 6px;
+    gap: 5px;
     align-items: flex-start;
+    min-width: 0;
   }
-  ${scope} .opt-letter { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #334155; }
+  ${scope} .opt-letter { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #334155; flex-shrink: 0; }
+  ${scope} .opt-text { min-width: 0; flex: 1; overflow-wrap: break-word; }
 
   ${scope} .code-block {
-    margin: 7px 0 7px 24px;
-    padding: 9px 12px;
+    margin: 7px 0 7px 22px;
+    padding: 8px 11px;
     border-radius: 6px;
-    background: #ffffff;
+    background: #f8fafc;
     color: #0f172a;
     border: 1px solid #cbd5e1;
     border-left: 3px solid #1e3a8a;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.45;
-    overflow-x: auto;
     white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -694,31 +763,32 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .question-card > .code-block { margin-left: 0; }
   ${scope} .inline-code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.92em;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    padding: 0.5px 4px;
-    border-radius: 4px;
+    font-size: 0.91em;
+    background: #f1f5f9;
+    border: ${forHtml2Canvas ? 'none' : '1px solid #cbd5e1'};
+    padding: ${forHtml2Canvas ? '0 3px' : '0.5px 4px'};
+    border-radius: 3px;
     color: #0f172a;
     font-weight: 600;
+    word-break: break-word;
   }
   ${scope} .q-table {
     border-collapse: collapse;
     margin: 8px 0;
-    font-size: 12px;
+    font-size: 11.5px;
     width: auto;
-    min-width: 240px;
+    min-width: 220px;
     max-width: 100%;
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  ${scope} .q-table th, ${scope} .q-table td { border: 1px solid #64748b; padding: 5px 10px; text-align: left; color: #0f172a; }
+  ${scope} .q-table th, ${scope} .q-table td { border: 1px solid #64748b; padding: 5px 9px; text-align: left; color: #0f172a; }
   ${scope} .q-table thead th { background: #f8fafc; font-weight: 800; color: #020617; }
   ${scope} .kmap-wrap { margin: 8px 0; break-inside: avoid; page-break-inside: avoid; }
-  ${scope} .kmap-title { font-size: 11.5px; font-weight: 700; margin-bottom: 4px; color: #0f172a; }
-  ${scope} .kmap-cell { text-align: center !important; font-family: monospace; font-weight: 700; min-width: 36px; }
+  ${scope} .kmap-title { font-size: 11px; font-weight: 700; margin-bottom: 4px; color: #0f172a; }
+  ${scope} .kmap-cell { text-align: center !important; font-family: monospace; font-weight: 700; min-width: 34px; }
   ${scope} .diagram-box {
-    margin: 10px 0;
+    margin: 9px 0;
     padding: 8px;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
@@ -730,18 +800,18 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .diagram-box svg { max-width: 100%; height: auto; }
 
   ${scope} .cta-box {
-    margin-top: 20px;
+    margin-top: 18px;
     border: 2px solid #1d4ed8;
     border-radius: 10px;
     background: #ffffff;
-    padding: 15px 18px;
+    padding: 14px 16px;
     break-inside: avoid;
     page-break-inside: avoid;
   }
   ${scope} .cta-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   ${scope} .cta-logo {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     border-radius: 999px;
     overflow: hidden;
     background: #1e249c;
@@ -757,36 +827,41 @@ const buildSheetCss = (scope = '.sheet') => `
     display: inline-block;
     background: #1d4ed8;
     color: #ffffff;
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.7px;
-    padding: 2.5px 10px;
+    letter-spacing: 0.6px;
+    line-height: 1.2;
+    padding: ${forHtml2Canvas ? '2px 10px 6px 10px' : '3px 10px'};
     border-radius: 999px;
   }
-  ${scope} .cta-title { margin: 0 0 6px 0; font-size: 15px; font-weight: 900; color: #0f172a; }
-  ${scope} .cta-desc { margin: 0 0 12px 0; font-size: 12px; color: #1e293b; }
-  ${scope} .cta-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  ${scope} .cta-card { background: #ffffff; border: 1px solid #94a3b8; border-radius: 8px; padding: 9px 12px; }
-  ${scope} .cta-card-label { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #1e3a8a; margin-bottom: 3px; }
-  ${scope} .cta-card a { font-size: 12px; font-weight: 800; color: #1d4ed8; text-decoration: underline; word-break: break-all; }
+  ${scope} .cta-title { margin: 0 0 6px 0; font-size: 14.5px; font-weight: 900; color: #0f172a; }
+  ${scope} .cta-desc { margin: 0 0 11px 0; font-size: 11.5px; color: #1e293b; }
+  ${scope} .cta-links {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  ${scope} .cta-card { background: #ffffff; border: 1px solid #94a3b8; border-radius: 8px; padding: 8px 11px; min-width: 0; }
+  ${scope} .cta-card-label { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #1e3a8a; margin-bottom: 3px; }
+  ${scope} .cta-card a { font-size: 11.5px; font-weight: 800; color: #1d4ed8; text-decoration: underline; word-break: break-all; }
   ${scope} .cta-footnote {
     margin-top: 10px;
-    font-size: 11px;
+    font-size: 10.5px;
     color: #334155;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 6px;
     border-top: 1px dashed #94a3b8;
-    padding-top: 8px;
+    padding-top: 7px;
   }
   ${scope} .paper-footer {
-    margin-top: 16px;
-    padding-top: 10px;
+    margin-top: 14px;
+    padding-top: 9px;
     border-top: 2px solid #0f172a;
     text-align: center;
-    font-size: 11px;
+    font-size: 10.5px;
     color: #334155;
     font-family: Georgia, 'Times New Roman', serif;
     break-inside: avoid;
@@ -795,70 +870,91 @@ const buildSheetCss = (scope = '.sheet') => `
   ${scope} .paper-footer strong { color: #020617; }
 `;
 
-// Generates a real binary A4 PDF File object in-browser (no print dialog)
+// Generates a real binary A4 PDF File object in-browser (no print dialog, zero mobile viewport clipping)
 export const generateQuestionPaperPdfFile = async (paper, { classLabel = '' } = {}) => {
-  const { default: html2pdf } = await import('html2pdf.js');
+  const [{ default: html2pdf }, logoDataUrl] = await Promise.all([
+    import('html2pdf.js'),
+    loadLogoDataUrl(),
+  ]);
 
   const fileName = `${sanitizeFilename(
     `Pi-Pixels-${paper.paperCode || paper.id || 'Sample-Paper'}`
   )}.pdf`;
 
-  const host = document.createElement('div');
-  host.id = 'pp-pdf-export-host';
-  host.style.cssText =
-    'position:fixed;left:-99999px;top:0;width:794px;background:#ffffff;z-index:-1;pointer-events:none;';
+  await document.fonts?.ready?.catch(() => {});
 
-  const styleEl = document.createElement('style');
-  styleEl.textContent = buildSheetCss('#pp-pdf-export-root');
-
+  // Build a clean detached container whose width fills html2pdf's exact 194mm inner width (1:1 pixel match)
   const root = document.createElement('div');
   root.id = 'pp-pdf-export-root';
-  root.style.width = '794px';
-  root.innerHTML = buildSheetInnerHtml(paper, { classLabel });
 
-  host.appendChild(styleEl);
-  host.appendChild(root);
-  document.body.appendChild(host);
+  const styleEl = document.createElement('style');
+  styleEl.textContent = buildSheetCss('#pp-pdf-export-root', { forHtml2Canvas: true });
 
-  try {
-    // Wait for local KaTeX fonts + circular logo image to finish loading
-    const imgs = Array.from(root.querySelectorAll('img'));
-    await Promise.all([
-      document.fonts?.ready?.catch(() => {}),
-      ...imgs.map((img) =>
-        img.complete
-          ? Promise.resolve()
-          : new Promise((resolve) => {
-              img.addEventListener('load', resolve, { once: true });
-              img.addEventListener('error', resolve, { once: true });
-            })
-      ),
-    ]);
+  root.appendChild(styleEl);
+  root.insertAdjacentHTML('beforeend', buildSheetInnerHtml(paper, { classLabel, logoDataUrl }));
 
-    const pdfBlob = await html2pdf()
-      .set({
-        margin: [8, 6, 10, 6],
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          scrollX: 0,
-          scrollY: 0,
-          windowWidth: 794,
+  const pdfBlob = await html2pdf()
+    .set({
+      // [top, left, bottom, right] in mm -> inner A4 width = 194mm (733px at 96dpi)
+      margin: [10, 8, 10, 8],
+      filename: fileName,
+      image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 900,
+        onclone: (clonedDoc) => {
+          // Prevent narrow mobile phone viewports (360-430px) from clipping html2pdf's 194mm container
+          clonedDoc.documentElement.style.width = '900px';
+          clonedDoc.documentElement.style.overflowX = 'visible';
+          clonedDoc.body.style.width = '900px';
+          clonedDoc.body.style.margin = '0';
+          clonedDoc.body.style.overflowX = 'visible';
+
+          const overlay = clonedDoc.querySelector('.html2pdf__overlay');
+          if (overlay) {
+            overlay.style.width = '900px';
+            overlay.style.right = 'auto';
+            overlay.style.overflow = 'visible';
+          }
+          const container = clonedDoc.querySelector('.html2pdf__container');
+          if (container) {
+            container.style.left = '0';
+            container.style.right = 'auto';
+            container.style.margin = '0';
+            container.style.overflow = 'visible';
+          }
         },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
-      })
-      .from(root)
-      .outputPdf('blob');
+      },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: {
+        mode: ['css', 'legacy'],
+        avoid: [
+          '.brand-bar',
+          '.solution-strip',
+          '.masthead',
+          '.section-banner',
+          '.section-note',
+          '.q-header',
+          '.question-card.single-q',
+          '.sub-item',
+          '.code-block',
+          '.q-table',
+          '.kmap-wrap',
+          '.diagram-box',
+          '.cta-box',
+          '.paper-footer',
+        ],
+      },
+    })
+    .from(root)
+    .outputPdf('blob');
 
-    const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
-    return { file, blob: pdfBlob, fileName };
-  } finally {
-    host.remove();
-  }
+  const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+  return { file, blob: pdfBlob, fileName };
 };
 
 // Lightweight Share Options Modal (shown on Desktop or when mobile browser needs a fresh tap to open Share Sheet)
@@ -993,7 +1089,6 @@ export const shareBrandedQuestionPaperPdf = async (paper, { classLabel = '' } = 
   try {
     const { file, blob, fileName } = await generateQuestionPaperPdfFile(paper, { classLabel });
 
-    // Try opening the native OS Share Sheet directly with the generated PDF file
     if (
       typeof navigator !== 'undefined' &&
       typeof navigator.share === 'function' &&
@@ -1005,9 +1100,8 @@ export const shareBrandedQuestionPaperPdf = async (paper, { classLabel = '' } = 
         return true;
       } catch (err) {
         if (err?.name === 'AbortError') {
-          return true; // User dismissed the share sheet intentionally
+          return true;
         }
-        // Gesture expired (NotAllowedError) during PDF render -> show 1-tap Share Modal
       }
     }
 
@@ -1015,7 +1109,6 @@ export const shareBrandedQuestionPaperPdf = async (paper, { classLabel = '' } = 
     return true;
   } catch (err) {
     console.error('PDF generation for share failed:', err);
-    // Fallback to link sharing if canvas/PDF generation fails
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title, text: shareText, url: getDirectPaperUrl(paper) });
@@ -1089,7 +1182,7 @@ export const openBrandedQuestionPaperPdf = (paper, { classLabel = '' } = {}) => 
       overflow: hidden;
       box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
     }
-    ${buildSheetCss('.sheet')}
+    ${buildSheetCss('.sheet', { forHtml2Canvas: false })}
     @media print {
       body { background: #ffffff; }
       .no-print-bar { display: none !important; }
