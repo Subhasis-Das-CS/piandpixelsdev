@@ -66,31 +66,17 @@ const decodeFirestoreValue = (val) => {
   return null;
 };
 
-// Fetches all publicly readable published Sample Papers from Firestore REST API
-const fetchPublicSamplePapersFromFirestore = async () => {
+// Fetches all publicly readable published papers (both Board PYQs & Sample Papers) from Firestore REST API
+const fetchPublishedPapersFromFirestore = async () => {
   const endpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents:runQuery`;
   const payload = {
     structuredQuery: {
       from: [{ collectionId: 'pyq_papers' }],
       where: {
-        compositeFilter: {
-          op: 'AND',
-          filters: [
-            {
-              fieldFilter: {
-                field: { fieldPath: 'paperKind' },
-                op: 'EQUAL',
-                value: { stringValue: 'sample' },
-              },
-            },
-            {
-              fieldFilter: {
-                field: { fieldPath: 'published' },
-                op: 'EQUAL',
-                value: { booleanValue: true },
-              },
-            },
-          ],
+        fieldFilter: {
+          field: { fieldPath: 'published' },
+          op: 'EQUAL',
+          value: { booleanValue: true },
         },
       },
     },
@@ -105,7 +91,7 @@ const fetchPublicSamplePapersFromFirestore = async () => {
 
     if (!res.ok) {
       console.warn(
-        `⚠️ Could not fetch cloud sample papers (HTTP ${res.status}). Make sure Firestore rules allow public read for published sample papers.`
+        `⚠️ Could not fetch cloud papers (HTTP ${res.status}). Make sure Firestore rules allow public read when published == true.`
       );
       return [];
     }
@@ -124,7 +110,7 @@ const fetchPublicSamplePapersFromFirestore = async () => {
     }
     return docs;
   } catch (err) {
-    console.warn(`⚠️ Skipped cloud sample paper fetch during SEO build: ${err.message}`);
+    console.warn(`⚠️ Skipped cloud paper fetch during SEO build: ${err.message}`);
     return [];
   }
 };
@@ -142,7 +128,73 @@ const injectSeoNoscript = (html, seoBodyHtml) => {
   return html.replace(/<\/body>/i, () => `    ${noscriptTag}\n  </body>`);
 };
 
-// Render semantic, crawlable HTML for Study Hub subtopics
+const renderTableFallbackHtml = (table) => {
+  if (!table?.headers?.length && !table?.rows?.length) return '';
+  const thead = table.headers?.length
+    ? `<thead><tr>${table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`
+    : '';
+  const tbody = table.rows?.length
+    ? `<tbody>${table.rows
+        .map(
+          (r) =>
+            `<tr>${(Array.isArray(r) ? r : [r]).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
+        )
+        .join('')}</tbody>`
+    : '';
+  return `<table>${thead}${tbody}</table>`;
+};
+
+// Shared questions-only renderer for both Board PYQs and Sample Papers (solutions omitted)
+const renderPaperSectionsQuestionsOnlyHtml = (paper) =>
+  (paper?.sections || [])
+    .map((sec) => {
+      const questionsHtml = (sec.questions || [])
+        .map((q) => {
+          const subHtml = (q.subQuestions || [])
+            .map((sq) => {
+              const opts = sq.options?.length
+                ? `<ol type="a">${sq.options.map((o) => `<li>${escapeHtml(o)}</li>`).join('')}</ol>`
+                : '';
+              return `
+                <li>
+                  <p><strong>${escapeHtml(sq.label)}</strong> ${escapeHtml(sq.prompt)}${
+                    sq.marks !== null && sq.marks !== undefined ? ` [${escapeHtml(sq.marks)}]` : ''
+                  }</p>
+                  ${sq.code ? `<pre><code>${escapeHtml(sq.code)}</code></pre>` : ''}
+                  ${renderTableFallbackHtml(sq.table)}
+                  ${opts}
+                </li>
+              `.trim();
+            })
+            .join('\n');
+
+          return `
+            <article>
+              <h3>${escapeHtml(q.heading)}${
+                q.marks !== null && q.marks !== undefined ? ` [${escapeHtml(q.marks)} Marks]` : ''
+              }</h3>
+              ${q.instruction ? `<p><em>${escapeHtml(q.instruction)}</em></p>` : ''}
+              ${q.prompt ? `<p>${escapeHtml(q.prompt)}</p>` : ''}
+              ${q.code ? `<pre><code>${escapeHtml(q.code)}</code></pre>` : ''}
+              ${renderTableFallbackHtml(q.table)}
+              ${subHtml ? `<ul style="list-style:none;padding-left:0;">${subHtml}</ul>` : ''}
+            </article>
+          `.trim();
+        })
+        .join('\n');
+
+      return `
+        <section>
+          <h2>${escapeHtml(sec.title)} ${escapeHtml(sec.marksLabel || '')}</h2>
+          ${sec.subtitle ? `<p><em>${escapeHtml(sec.subtitle)}</em></p>` : ''}
+          ${sec.note ? `<p>${escapeHtml(sec.note)}</p>` : ''}
+          ${questionsHtml}
+        </section>
+      `.trim();
+    })
+    .join('\n');
+
+// Study Hub HTML Renderers
 const renderSubtopicHtml = (cls, topic, subtopic, canonicalUrl) => {
   const h1 = subtopic.seo?.h1 || `${subtopic.title} — ${cls.board} ${cls.label} Computer Science`;
   const introDesc =
@@ -163,13 +215,7 @@ const renderSubtopicHtml = (cls, topic, subtopic, canonicalUrl) => {
         parts.push(`<ol>${block.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`);
       }
       if (block.table?.headers && block.table?.rows) {
-        const thead = `<thead><tr>${block.table.headers
-          .map((h) => `<th>${escapeHtml(h)}</th>`)
-          .join('')}</tr></thead>`;
-        const tbody = `<tbody>${block.table.rows
-          .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
-          .join('')}</tbody>`;
-        parts.push(`<table>${thead}${tbody}</table>`);
+        parts.push(renderTableFallbackHtml(block.table));
       }
       if (block.code) {
         parts.push(
@@ -275,23 +321,7 @@ const renderNotesHubHtml = (syllabus) => {
   `.trim();
 };
 
-// Render semantic, crawlable HTML for Sample Papers Hub, Class Hubs, and Individual Papers (NO SOLUTIONS)
-const renderTableFallbackHtml = (table) => {
-  if (!table?.headers?.length && !table?.rows?.length) return '';
-  const thead = table.headers?.length
-    ? `<thead><tr>${table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`
-    : '';
-  const tbody = table.rows?.length
-    ? `<tbody>${table.rows
-        .map(
-          (r) =>
-            `<tr>${(Array.isArray(r) ? r : [r]).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
-        )
-        .join('')}</tbody>`
-    : '';
-  return `<table>${thead}${tbody}</table>`;
-};
-
+// Sample Papers HTML Renderers (NO SOLUTIONS)
 const renderSamplePapersHubHtml = (papersByClass) => {
   const classSections = SAMPLE_CLASS_META.map((cls) => {
     const list = papersByClass[cls.id] || [];
@@ -350,55 +380,6 @@ const renderSampleClassIndexHtml = (clsMeta, papers) => {
 };
 
 const renderSamplePaperHtml = (paper, clsMeta, siblingPapers, canonicalUrl) => {
-  const sectionsHtml = (paper.sections || [])
-    .map((sec) => {
-      const questionsHtml = (sec.questions || [])
-        .map((q) => {
-          const subHtml = (q.subQuestions || [])
-            .map((sq) => {
-              const opts = sq.options?.length
-                ? `<ol type="a">${sq.options.map((o) => `<li>${escapeHtml(o)}</li>`).join('')}</ol>`
-                : '';
-              return `
-                <li>
-                  <p><strong>${escapeHtml(sq.label)}</strong> ${escapeHtml(sq.prompt)}${
-                    sq.marks !== null && sq.marks !== undefined ? ` [${escapeHtml(sq.marks)}]` : ''
-                  }</p>
-                  ${sq.code ? `<pre><code>${escapeHtml(sq.code)}</code></pre>` : ''}
-                  ${renderTableFallbackHtml(sq.table)}
-                  ${opts}
-                </li>
-              `.trim();
-            })
-            .join('\n');
-
-          // Solutions and correctOptionIndex are intentionally omitted so answers remain login-gated
-          return `
-            <article>
-              <h3>${escapeHtml(q.heading)}${
-                q.marks !== null && q.marks !== undefined ? ` [${escapeHtml(q.marks)} Marks]` : ''
-              }</h3>
-              ${q.instruction ? `<p><em>${escapeHtml(q.instruction)}</em></p>` : ''}
-              ${q.prompt ? `<p>${escapeHtml(q.prompt)}</p>` : ''}
-              ${q.code ? `<pre><code>${escapeHtml(q.code)}</code></pre>` : ''}
-              ${renderTableFallbackHtml(q.table)}
-              ${subHtml ? `<ul style="list-style:none;padding-left:0;">${subHtml}</ul>` : ''}
-            </article>
-          `.trim();
-        })
-        .join('\n');
-
-      return `
-        <section>
-          <h2>${escapeHtml(sec.title)} ${escapeHtml(sec.marksLabel || '')}</h2>
-          ${sec.subtitle ? `<p><em>${escapeHtml(sec.subtitle)}</em></p>` : ''}
-          ${sec.note ? `<p>${escapeHtml(sec.note)}</p>` : ''}
-          ${questionsHtml}
-        </section>
-      `.trim();
-    })
-    .join('\n');
-
   const moreLinks = (siblingPapers || [])
     .filter((p) => p.id !== paper.id)
     .map(
@@ -420,7 +401,7 @@ const renderSamplePaperHtml = (paper, clsMeta, siblingPapers, canonicalUrl) => {
       <article>
         <h1>${escapeHtml(paper.examTitle)} — ${escapeHtml(paper.subject)} (${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)})</h1>
         <p><strong>Paper Code:</strong> ${escapeHtml(paper.paperCode || '')} | <strong>Maximum Marks:</strong> ${escapeHtml(paper.maxMarks)} | <strong>Time Allowed:</strong> ${escapeHtml(paper.timeAllowed)}</p>
-        ${sectionsHtml}
+        ${renderPaperSectionsQuestionsOnlyHtml(paper)}
       </article>
       <aside>
         <h2>Free Step-by-Step Model Solutions &amp; Java Programs</h2>
@@ -432,19 +413,122 @@ const renderSamplePaperHtml = (paper, clsMeta, siblingPapers, canonicalUrl) => {
   `.trim();
 };
 
-const renderPyqsShowcaseFallbackHtml = () =>
-  `
+// Board PYQ Papers HTML Renderers (Hub, Track Index, Individual Year Pages — NO SOLUTIONS)
+const renderPyqsHubHtml = (tracks, catalog, faqs) => {
+  const trackBlocks = (tracks || [])
+    .map((tr) => {
+      const items = (catalog || [])
+        .filter((p) => p.trackSlug === tr.slug)
+        .map(
+          (p) =>
+            `<li><a href="/pyqs/${p.trackSlug}/${p.year}/">${escapeHtml(p.examTitle)} — ${escapeHtml(
+              p.subject
+            )} (${escapeHtml(p.paperCode)})</a></li>`
+        )
+        .join('');
+      return `<section><h2><a href="/pyqs/${tr.slug}/">${escapeHtml(tr.board)} ${escapeHtml(
+        tr.classLabel
+      )} ${escapeHtml(tr.subject)} PYQ Papers (2023–2026)</a></h2><ul>${items}</ul></section>`;
+    })
+    .join('\n');
+
+  const faqHtml = (faqs || [])
+    .map((f) => `<article><h3>${escapeHtml(f.q)}</h3><p>${escapeHtml(f.a)}</p></article>`)
+    .join('\n');
+
+  return `
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
-      <nav><a href="/">Home</a> &rsaquo; <span>Board PYQ Papers</span></nav>
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> &rsaquo; <span>Board PYQ Papers</span></nav>
       <h1>ICSE Class 10 &amp; ISC Class 12 Computer Board PYQ Papers (2023–2026) — Pi &amp; Pixels</h1>
-      <p>Verified CISCE ICSE Class 10 Computer Applications (100 Marks) and ISC Class 12 Computer Science (70 Marks) Board Question Papers with step-by-step hidden solutions, Java programs, K-Maps, and Variable Description Tables curated by Subhasis Sir (Subhasis Das).</p>
-      <nav>
-        <a href="/#/portal/pyq-papers">Sign In Free to Open Board PYQ Papers</a> |
-        <a href="/sample-papers/">Free Sample Question Papers</a> |
-        <a href="/notes/">Study Notes Hub</a>
-      </nav>
+      <p>Read verified CISCE ICSE Class 10 Computer Applications (100 Marks) and ISC Class 12 Computer Science (70 Marks) Board Question Papers online or download printable PDFs without login. Sign in free with Google to unlock complete step-by-step solutions, Java programs, VDTs, and SVG K-Maps.</p>
+      ${trackBlocks}
+      ${faqHtml ? `<section><h2>Frequently Asked Questions</h2>${faqHtml}</section>` : ''}
     </main>
   `.trim();
+};
+
+const renderPyqTrackHtml = (track, papers) => {
+  const list = (papers || [])
+    .map(
+      (p) =>
+        `<li><a href="/pyqs/${p.trackSlug}/${p.year}/">${escapeHtml(p.examTitle)} (${escapeHtml(
+          p.paperCode
+        )} • ${escapeHtml(p.maxMarks)} Marks, ${escapeHtml(p.timeAllowed)})</a></li>`
+    )
+    .join('');
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb">
+        <a href="/">Home</a> &rsaquo;
+        <a href="/pyqs/">Board PYQ Papers</a> &rsaquo;
+        <span>${escapeHtml(track.board)} ${escapeHtml(track.classLabel)}</span>
+      </nav>
+      <h1>${escapeHtml(track.board)} ${escapeHtml(track.classLabel)} ${escapeHtml(track.subject)} Board PYQ Papers (2023–2026)</h1>
+      <p>${escapeHtml(track.seoDescription || '')}</p>
+      <ul>${list}</ul>
+      <p><a href="/sample-papers/${track.classId}/">Practice ${escapeHtml(track.board)} ${escapeHtml(
+        track.classLabel
+      )} Free Sample Question Papers</a></p>
+    </main>
+  `.trim();
+};
+
+const renderPyqYearHtml = (catalogPaper, fullPaper, siblingCatalogPapers, canonicalUrl) => {
+  const contentHtml = fullPaper
+    ? renderPaperSectionsQuestionsOnlyHtml(fullPaper)
+    : `
+        <section>
+          <h2>Paper Highlights</h2>
+          <ul>${(catalogPaper.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join('')}</ul>
+        </section>
+        <section>
+          <h2>Sample Questions</h2>
+          ${(catalogPaper.sampleQuestions || [])
+            .map(
+              (sq) =>
+                `<article><h3>${escapeHtml(sq.tag)}</h3><p>${escapeHtml(sq.prompt)}</p></article>`
+            )
+            .join('\n')}
+        </section>
+      `;
+
+  const moreLinks = (siblingCatalogPapers || [])
+    .filter((p) => p.year !== catalogPaper.year)
+    .map(
+      (p) =>
+        `<li><a href="/pyqs/${p.trackSlug}/${p.year}/">${escapeHtml(p.examTitle)} (${escapeHtml(
+          p.paperCode
+        )})</a></li>`
+    )
+    .join('');
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb">
+        <a href="/">Home</a> &rsaquo;
+        <a href="/pyqs/">Board PYQ Papers</a> &rsaquo;
+        <a href="/pyqs/${catalogPaper.trackSlug}/">${escapeHtml(catalogPaper.board)} ${escapeHtml(
+          catalogPaper.classLabel
+        )}</a> &rsaquo;
+        <span>${escapeHtml(catalogPaper.year)}</span>
+      </nav>
+      <article>
+        <h1>${escapeHtml(catalogPaper.examTitle)} — ${escapeHtml(catalogPaper.subject)}</h1>
+        <p><strong>Paper Code:</strong> ${escapeHtml(catalogPaper.paperCode)} | <strong>Maximum Marks:</strong> ${escapeHtml(
+          catalogPaper.maxMarks
+        )} | <strong>Time Allowed:</strong> ${escapeHtml(catalogPaper.timeAllowed)}</p>
+        ${contentHtml}
+      </article>
+      <aside>
+        <h2>Verified Board Solutions (Free Student Login)</h2>
+        <p>Sign in free with Google on the <a href="/#/portal/pyq-papers">Pi &amp; Pixels Student Portal</a> to unlock complete step-by-step board answers, Java programs, Variable Description Tables (VDT), and SVG Karnaugh Maps.</p>
+      </aside>
+      ${moreLinks ? `<aside><h2>More ${escapeHtml(catalogPaper.board)} ${escapeHtml(catalogPaper.classLabel)} Board Papers</h2><ul>${moreLinks}</ul></aside>` : ''}
+      <p><a href="${canonicalUrl}">Canonical link</a></p>
+    </main>
+  `.trim();
+};
 
 const renderLogicLabShowcaseFallbackHtml = () =>
   `
@@ -454,12 +538,37 @@ const renderLogicLabShowcaseFallbackHtml = () =>
       <p>Build and simulate digital logic circuits online with AND, OR, NOT, NAND, NOR, XOR, and XNOR gates (2–4 inputs). Auto-generate circuits from Boolean expressions, minimize to SOP/POS, verify Truth Tables, and export A4 PDF lab reports for ISC Class 11 &amp; 12 Computer Science.</p>
       <nav>
         <a href="/#/portal/logic-lab">Sign In Free to Launch Logic Gate Lab</a> |
-        <a href="/notes/class-12/">ISC Class 12 Boolean Algebra &amp; K-Map Notes</a>
+        <a href="/notes/class-12/">ISC Class 12 Boolean Algebra &amp; K-Map Notes</a> |
+        <a href="/calculus-lab/">Free Interactive Calculus Lab</a>
       </nav>
     </main>
   `.trim();
 
-const renderHomeFallbackHtml = (syllabus, allSamplePapers) => {
+const renderCalculusLabFallbackHtml = () =>
+  `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> &rsaquo; <span>Calculus Lab</span></nav>
+      <h1>Pi &amp; Pixels Interactive Calculus Lab — Derivatives, Integrals, Area Between Curves &amp; AI Gradient Descent</h1>
+      <p>100% free interactive visual calculus lab by Subhasis Sir (Subhasis Das) at Pi &amp; Pixels — no login required. Enter any mathematical function to compute symbolic derivatives and antiderivatives in KaTeX, drag x and Δx in real time to watch secant lines converge to tangents, inspect LHD vs. RHD differentiability corners, visualize area under and between two curves with Riemann sum animators and +C families, and simulate AI Gradient Descent on loss landscapes.</p>
+      <section>
+        <h2>Interactive Modes Included</h2>
+        <ul>
+          <li><strong>Derivative &amp; Slope Studio:</strong> Live Δx/Δy triangle, tangent &amp; normal lines, f'(x) &amp; f''(x) overlays, critical/inflection point analysis, and step-by-step differentiation rules.</li>
+          <li><strong>Integral &amp; Area Under Curve:</strong> Symbolic antiderivatives with +C family slider, Adaptive Simpson quadrature, signed vs. geometric area shading, and Left/Right/Midpoint/Trapezoid Riemann sums.</li>
+          <li><strong>Area Between Two Curves:</strong> Automatic intersection detection, 1-click snap bounds, and upper/lower enclosed region shading.</li>
+          <li><strong>AI Gradient Descent Sandbox:</strong> Interactive machine learning optimizer visualizing x_{n+1} = x_n - η f'(x_n) convergence and learning rate tuning.</li>
+        </ul>
+      </section>
+      <nav>
+        <a href="/notes/">Free ICSE &amp; ISC Computer Science Notes</a> |
+        <a href="/sample-papers/">Free Sample Papers</a> |
+        <a href="/pyqs/">Board PYQ Papers (2023–2026)</a> |
+        <a href="/logic-lab/">Logic Gate Lab</a>
+      </nav>
+    </main>
+  `.trim();
+
+const renderHomeFallbackHtml = (syllabus, allSamplePapers, pyqCatalog) => {
   const classLinks = syllabus
     .filter((c) => c.topics?.length > 0)
     .map(
@@ -478,27 +587,34 @@ const renderHomeFallbackHtml = (syllabus, allSamplePapers) => {
     )
     .join('');
 
+  const pyqLinks = (pyqCatalog || [])
+    .map(
+      (p) =>
+        `<li><a href="/pyqs/${p.trackSlug}/${p.year}/">${escapeHtml(p.examTitle)} — ${escapeHtml(
+          p.subject
+        )}</a></li>`
+    )
+    .join('');
+
   return `
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
       <h1>Pi &amp; Pixels — ICSE, ISC &amp; CBSE Computer Science Coaching by Subhasis Sir (Subhasis Das)</h1>
       <p>Pi &amp; Pixels is an Academy of Computer Science in Shyamnagar, West Bengal guided by Subhasis Das (Subhasis Sir). Structured courses for ICSE &amp; ISC (Classes VI–XII), CBSE (Classes IX–XII), B.Tech, BCA, MCA, B.Sc CS, Artificial Intelligence, and Data Science.</p>
       <p>Proven ICSE Computer Applications excellence with multiple 100/100 scores and 91+ batch averages (91.08 in 2026, 92.26 in 2025).</p>
       <section>
-        <h2>Free Study Hub, Sample Papers &amp; Tools</h2>
+        <h2>Free Study Hub, Sample Papers &amp; Interactive Labs</h2>
         <ul>
           <li><a href="/notes/">ICSE &amp; ISC Computer Science Study Hub (Classes 8–12)</a></li>
           <li><a href="/sample-papers/">Free ICSE &amp; ISC Sample Question Papers (Classes 8–12)</a></li>
           <li><a href="/pyqs/">ICSE Class 10 &amp; ISC Class 12 Board PYQ Papers (2023–2026)</a></li>
+          <li><a href="/calculus-lab/">Free Interactive Calculus Lab (Derivatives, Integrals &amp; AI Gradient Descent)</a></li>
           <li><a href="/logic-lab/">Interactive Logic Gate Lab &amp; Boolean Circuit Simulator</a></li>
           ${classLinks}
           <li><a href="/school.html">School Batch Admissions &amp; Inquiry</a></li>
         </ul>
       </section>
-      ${
-        sampleLinks
-          ? `<section><h2>Featured Free Sample Papers</h2><ul>${sampleLinks}</ul></section>`
-          : ''
-      }
+      ${sampleLinks ? `<section><h2>Featured Free Sample Papers</h2><ul>${sampleLinks}</ul></section>` : ''}
+      ${pyqLinks ? `<section><h2>ICSE &amp; ISC Board PYQ Papers</h2><ul>${pyqLinks}</ul></section>` : ''}
     </main>
   `.trim();
 };
@@ -508,11 +624,13 @@ const renderSchoolFallbackHtml = () =>
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
       <h1>ICSE, ISC &amp; CBSE Computer Science Admissions — Subhasis Sir (Pi &amp; Pixels)</h1>
       <p>Admissions open for upcoming ICSE, ISC, and CBSE Computer Science batches guided by Subhasis Das (Subhasis Sir) at Pi &amp; Pixels, Shyamnagar, West Bengal.</p>
-      <p>Includes chapter-wise study notes, free sample question papers, Java &amp; Python dry-run mastery, interactive MCQ practice, and timed digital tests.</p>
+      <p>Includes chapter-wise study notes, free sample question papers, official board PYQs, Java &amp; Python dry-run mastery, interactive MCQ practice, and timed digital tests.</p>
       <nav>
         <a href="/">Pi &amp; Pixels Home</a> |
         <a href="/notes/">Free ICSE &amp; ISC Study Notes</a> |
-        <a href="/sample-papers/">Free Sample Papers</a>
+        <a href="/sample-papers/">Free Sample Papers</a> |
+        <a href="/pyqs/">Board PYQ Papers</a> |
+        <a href="/calculus-lab/">Interactive Calculus Lab</a>
       </nav>
     </main>
   `.trim();
@@ -575,6 +693,9 @@ async function run() {
 
   let SYLLABUS = [];
   let STATIC_PYQ_PAPERS = [];
+  let PYQ_TRACKS = [];
+  let PYQ_PAPER_CATALOG = [];
+  let PYQ_FAQS = [];
   let mergeStaticAndCloudPyqPapers = null;
 
   try {
@@ -588,20 +709,31 @@ async function run() {
       STATIC_PYQ_PAPERS = [];
     }
 
+    try {
+      const pyqCatalogMod = await vite.ssrLoadModule('/src/data/pyqSeoCatalog.js');
+      PYQ_TRACKS = pyqCatalogMod.PYQ_TRACKS || [];
+      PYQ_PAPER_CATALOG = pyqCatalogMod.PYQ_PAPER_CATALOG || [];
+      PYQ_FAQS = pyqCatalogMod.PYQ_FAQS || [];
+    } catch {
+      PYQ_TRACKS = [];
+      PYQ_PAPER_CATALOG = [];
+      PYQ_FAQS = [];
+    }
+
     const pyqSyncMod = await vite.ssrLoadModule('/src/utils/pyqPaperSync.js');
     mergeStaticAndCloudPyqPapers = pyqSyncMod.mergeStaticAndCloudPyqPapers;
   } finally {
     await vite.close();
   }
 
-  // Fetch published cloud Sample Papers so static HTML & sitemap stay synced with Admin uploads
-  const cloudSampleDocs = await fetchPublicSamplePapersFromFirestore();
+  // Fetch all published cloud papers (Sample Papers + Board PYQs) in one query
+  const cloudPaperDocs = await fetchPublishedPapersFromFirestore();
+
   const samplePapersByClass = {};
   const allSamplePapers = [];
-
   for (const cls of SAMPLE_CLASS_META) {
     const merged = mergeStaticAndCloudPyqPapers
-      ? mergeStaticAndCloudPyqPapers(STATIC_PYQ_PAPERS, cloudSampleDocs, cls.id, {
+      ? mergeStaticAndCloudPyqPapers(STATIC_PYQ_PAPERS, cloudPaperDocs, cls.id, {
           paperKind: 'sample',
         })
       : [];
@@ -609,11 +741,24 @@ async function run() {
     allSamplePapers.push(...merged);
   }
 
+  const pyqFullPaperMap = new Map();
+  if (mergeStaticAndCloudPyqPapers) {
+    ['class-10', 'class-12'].forEach((cid) => {
+      const merged = mergeStaticAndCloudPyqPapers(STATIC_PYQ_PAPERS, cloudPaperDocs, cid, {
+        paperKind: 'pyq',
+      });
+      merged.forEach((p) => {
+        pyqFullPaperMap.set(`${p.classId}-${Number(p.year)}`, p);
+      });
+    });
+  }
+
   const sitemapUrls = [
     { loc: `${SITE_URL}/`, priority: '1.0', changefreq: 'weekly' },
     { loc: `${SITE_URL}/notes/`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${SITE_URL}/sample-papers/`, priority: '0.95', changefreq: 'weekly' },
-    { loc: `${SITE_URL}/pyqs/`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${SITE_URL}/pyqs/`, priority: '0.95', changefreq: 'weekly' },
+    { loc: `${SITE_URL}/calculus-lab/`, priority: '0.9', changefreq: 'monthly' },
     { loc: `${SITE_URL}/logic-lab/`, priority: '0.85', changefreq: 'monthly' },
   ];
 
@@ -631,7 +776,7 @@ async function run() {
 
   let generatedCount = 0;
 
-  // 1. Generate /notes/index.html
+  // 1. Generate /notes/index.html and all class/subtopic Study Hub pages
   const hubCanonical = `${SITE_URL}/notes/`;
   const hubHtml = injectSeoIntoTemplate(template, {
     title: 'ICSE & ISC Computer Science Notes — Subhasis Sir | Pi & Pixels',
@@ -660,7 +805,6 @@ async function run() {
   await writePage('notes', hubHtml);
   generatedCount++;
 
-  // 2. Generate /notes/<classId>/index.html and /notes/<classId>/<subtopicSlug>/index.html
   for (const cls of SYLLABUS) {
     if (!cls.topics || cls.topics.length === 0) continue;
 
@@ -766,7 +910,7 @@ async function run() {
     }
   }
 
-  // 3. Generate /sample-papers/ Hub, Class Hubs, and Individual Sample Paper Static SEO Pages
+  // 2. Generate /sample-papers/ Hub, Class Hubs, and Individual Sample Paper Static SEO Pages
   const sampleHubCanonical = `${SITE_URL}/sample-papers/`;
   const sampleHubHtml = injectSeoIntoTemplate(template, {
     title: 'Free ICSE & ISC Computer Science Sample Papers (Classes 8–12) | Pi & Pixels',
@@ -907,63 +1051,231 @@ async function run() {
     }
   }
 
-  // 4. Generate static showcase pages for /pyqs/ and /logic-lab/ (prevents 404s on refresh + boosts SEO)
+  // 3. Generate /pyqs/, /pyqs/<trackSlug>/, and /pyqs/<trackSlug>/<year>/ Static SEO Pages
   const pyqsCanonical = `${SITE_URL}/pyqs/`;
-  const pyqsHtml = injectSeoIntoTemplate(template, {
-    title: 'ICSE Class 10 & ISC Class 12 Computer Board PYQ Papers (2023–2026) | Pi & Pixels',
-    description:
-      'Verified ICSE Class 10 Computer Applications and ISC Class 12 Computer Science Board Question Papers (2023–2026) with step-by-step solutions by Subhasis Sir at Pi & Pixels.',
-    keywords: [
-      'ICSE Class 10 Computer Applications PYQ',
-      'ISC Class 12 Computer Science PYQ',
-      'ICSE 2025 2026 Computer question paper',
-      'ISC 2025 2026 Computer Science paper',
-      'Pi & Pixels',
-    ],
-    canonicalUrl: pyqsCanonical,
-    ogType: 'website',
-    jsonLd: {
+  const pyqsHubJsonLd = [
+    {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
       name: 'ICSE & ISC Computer Science Board PYQ Papers (2023–2026)',
       url: pyqsCanonical,
     },
-    bodyHtml: renderPyqsShowcaseFallbackHtml(),
-  });
-  await writePage('pyqs', pyqsHtml);
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+        { '@type': 'ListItem', position: 2, name: 'Board PYQ Papers', item: pyqsCanonical },
+      ],
+    },
+    ...(PYQ_FAQS.length
+      ? [
+          {
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: PYQ_FAQS.map((f) => ({
+              '@type': 'Question',
+              name: f.q,
+              acceptedAnswer: { '@type': 'Answer', text: f.a },
+            })),
+          },
+        ]
+      : []),
+  ];
+
+  await writePage(
+    'pyqs',
+    injectSeoIntoTemplate(template, {
+      title: 'ICSE Class 10 & ISC Class 12 Computer Board PYQ Papers (2023–2026) | Pi & Pixels',
+      description:
+        'Read verified ICSE Class 10 Computer Applications and ISC Class 12 Computer Science Board Question Papers (2023–2026) free without login. Sign in free for step-by-step solutions by Subhasis Sir at Pi & Pixels.',
+      keywords: [
+        'ICSE Class 10 Computer Applications PYQ',
+        'ISC Class 12 Computer Science PYQ',
+        'ICSE 2025 2026 Computer question paper PDF',
+        'ISC 2025 2026 Computer Science paper PDF',
+        'Pi & Pixels',
+      ],
+      canonicalUrl: pyqsCanonical,
+      ogType: 'website',
+      jsonLd: pyqsHubJsonLd,
+      bodyHtml: renderPyqsHubHtml(PYQ_TRACKS, PYQ_PAPER_CATALOG, PYQ_FAQS),
+    })
+  );
+  generatedCount++;
+
+  for (const track of PYQ_TRACKS) {
+    const trackPapers = PYQ_PAPER_CATALOG.filter((p) => p.trackSlug === track.slug);
+    const trackCanonical = `${SITE_URL}/pyqs/${track.slug}/`;
+
+    await writePage(
+      path.join('pyqs', track.slug),
+      injectSeoIntoTemplate(template, {
+        title: track.seoTitle || `${track.board} ${track.classLabel} PYQ Papers | Pi & Pixels`,
+        description:
+          track.seoDescription ||
+          `Official ${track.board} ${track.classLabel} ${track.subject} Board PYQ Papers (2023–2026) — read full papers free and sign in for solutions.`,
+        keywords: [
+          `${track.board} ${track.classLabel} ${track.subject} PYQ`,
+          `${track.board} ${track.classLabel} Computer previous year question paper`,
+          'Subhasis Sir',
+          'Pi & Pixels',
+        ],
+        canonicalUrl: trackCanonical,
+        ogType: 'website',
+        jsonLd: [
+          {
+            '@context': 'https://schema.org',
+            '@type': 'CollectionPage',
+            name: `${track.board} ${track.classLabel} ${track.subject} Board PYQ Papers`,
+            url: trackCanonical,
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+              { '@type': 'ListItem', position: 2, name: 'Board PYQ Papers', item: pyqsCanonical },
+              { '@type': 'ListItem', position: 3, name: `${track.board} ${track.classLabel}`, item: trackCanonical },
+            ],
+          },
+        ],
+        bodyHtml: renderPyqTrackHtml(track, trackPapers),
+      })
+    );
+    sitemapUrls.push({ loc: trackCanonical, priority: '0.9', changefreq: 'weekly' });
+    generatedCount++;
+
+    for (const catPaper of trackPapers) {
+      const fullPaper = pyqFullPaperMap.get(`${catPaper.classId}-${Number(catPaper.year)}`) || null;
+      const yrCanonical = `${SITE_URL}/pyqs/${catPaper.trackSlug}/${catPaper.year}/`;
+
+      await writePage(
+        path.join('pyqs', catPaper.trackSlug, String(catPaper.year)),
+        injectSeoIntoTemplate(template, {
+          title:
+            catPaper.seoTitle ||
+            `${catPaper.examTitle} — ${catPaper.subject} Question Paper | Pi & Pixels`,
+          description:
+            catPaper.seoDescription ||
+            `Read the official ${catPaper.examTitle} ${catPaper.subject} (${catPaper.paperCode}) question paper free without login. Sign in free for complete board solutions.`,
+          keywords: [
+            `${catPaper.board} ${catPaper.year} ${catPaper.subject} question paper`,
+            `${catPaper.board} ${catPaper.classLabel} ${catPaper.year} computer paper PDF`,
+            catPaper.paperCode || '',
+            'Subhasis Sir',
+            'Pi & Pixels',
+          ].filter(Boolean),
+          canonicalUrl: yrCanonical,
+          ogType: 'article',
+          jsonLd: [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'LearningResource',
+              name: `${catPaper.examTitle} — ${catPaper.subject}`,
+              description: catPaper.seoDescription || '',
+              url: yrCanonical,
+              educationalLevel: `${catPaper.board} ${catPaper.classLabel}`,
+              learningResourceType: 'Board Examination Question Paper (PYQ)',
+              isAccessibleForFree: true,
+              author: { '@type': 'Person', name: 'Subhasis Das', alternateName: 'Subhasis Sir' },
+              publisher: { '@type': 'EducationalOrganization', name: 'Pi & Pixels', url: SITE_URL },
+            },
+            {
+              '@context': 'https://schema.org',
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+                { '@type': 'ListItem', position: 2, name: 'Board PYQ Papers', item: pyqsCanonical },
+                { '@type': 'ListItem', position: 3, name: `${catPaper.board} ${catPaper.classLabel}`, item: trackCanonical },
+                { '@type': 'ListItem', position: 4, name: String(catPaper.year), item: yrCanonical },
+              ],
+            },
+          ],
+          bodyHtml: renderPyqYearHtml(catPaper, fullPaper, trackPapers, yrCanonical),
+        })
+      );
+      sitemapUrls.push({ loc: yrCanonical, priority: '0.88', changefreq: 'monthly' });
+      generatedCount++;
+    }
+  }
+
+  // 4. Generate static pages for /calculus-lab/ and /logic-lab/
+  const calculusLabCanonical = `${SITE_URL}/calculus-lab/`;
+  await writePage(
+    'calculus-lab',
+    injectSeoIntoTemplate(template, {
+      title: 'Free Interactive Calculus Lab — Derivatives, Integrals, Area Between Curves & AI Gradient Descent | Pi & Pixels',
+      description:
+        'Free visual calculus grapher by Pi & Pixels: compute symbolic derivatives & antiderivatives, drag Δx to watch secants become tangents, shade area under & between curves with Riemann sums, and run AI Gradient Descent.',
+      keywords: [
+        'derivative grapher interactive',
+        'area under curve visualizer',
+        'area between two curves calculator with graph',
+        'Riemann sum visualizer online',
+        'gradient descent calculus visualizer',
+        'Pi & Pixels Calculus Lab',
+      ],
+      canonicalUrl: calculusLabCanonical,
+      ogType: 'website',
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          name: 'Pi & Pixels Interactive Calculus Lab',
+          applicationCategory: 'EducationalApplication',
+          operatingSystem: 'Web',
+          isAccessibleForFree: true,
+          url: calculusLabCanonical,
+          publisher: { '@type': 'EducationalOrganization', name: 'Pi & Pixels', url: SITE_URL },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: 'Calculus Lab', item: calculusLabCanonical },
+          ],
+        },
+      ],
+      bodyHtml: renderCalculusLabFallbackHtml(),
+    })
+  );
   generatedCount++;
 
   const logicLabCanonical = `${SITE_URL}/logic-lab/`;
-  const logicLabHtml = injectSeoIntoTemplate(template, {
-    title: 'Logic Gate Lab — Free Boolean Circuit Simulator & K-Map Minimizer | Pi & Pixels',
-    description:
-      'Interactive Logic Gate Simulator for ISC Class 11 & 12 Computer Science: build circuits with 7 IEEE gates, auto-generate from Boolean expressions, minimize SOP/POS, and export PDF lab reports.',
-    keywords: [
-      'Logic Gate Simulator online',
-      'ISC Class 12 Boolean Algebra circuit simulator',
-      'SOP POS minimizer truth table',
-      'Pi & Pixels Logic Gate Lab',
-    ],
-    canonicalUrl: logicLabCanonical,
-    ogType: 'website',
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      name: 'Pi & Pixels Logic Gate Lab',
-      applicationCategory: 'EducationalApplication',
-      operatingSystem: 'Web',
-      isAccessibleForFree: true,
-      url: logicLabCanonical,
-    },
-    bodyHtml: renderLogicLabShowcaseFallbackHtml(),
-  });
-  await writePage('logic-lab', logicLabHtml);
+  await writePage(
+    'logic-lab',
+    injectSeoIntoTemplate(template, {
+      title: 'Logic Gate Lab — Free Boolean Circuit Simulator & K-Map Minimizer | Pi & Pixels',
+      description:
+        'Interactive Logic Gate Simulator for ISC Class 11 & 12 Computer Science: build circuits with 7 IEEE gates, auto-generate from Boolean expressions, minimize SOP/POS, and export PDF lab reports.',
+      keywords: [
+        'Logic Gate Simulator online',
+        'ISC Class 12 Boolean Algebra circuit simulator',
+        'SOP POS minimizer truth table',
+        'Pi & Pixels Logic Gate Lab',
+      ],
+      canonicalUrl: logicLabCanonical,
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: 'Pi & Pixels Logic Gate Lab',
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web',
+        isAccessibleForFree: true,
+        url: logicLabCanonical,
+      },
+      bodyHtml: renderLogicLabShowcaseFallbackHtml(),
+    })
+  );
   generatedCount++;
 
   // 5. Inject crawlable semantic fallback HTML into <noscript id="seo-fallback"> in dist/index.html
   const updatedHomeHtml = injectSeoNoscript(
     template,
-    renderHomeFallbackHtml(SYLLABUS, allSamplePapers)
+    renderHomeFallbackHtml(SYLLABUS, allSamplePapers, PYQ_PAPER_CATALOG)
   );
   await fs.writeFile(templatePath, updatedHomeHtml, 'utf8');
 
@@ -985,7 +1297,7 @@ ${sitemapUrls
 
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
   console.log(
-    `✅ SEO build complete: generated ${generatedCount} static HTML pages (${allSamplePapers.length} sample papers synced) + homepage/school <noscript> fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`
+    `✅ SEO build complete: generated ${generatedCount} static HTML pages (${pyqFullPaperMap.size} Board PYQs + ${allSamplePapers.length} Sample Papers synced + Calculus Lab) + sitemap.xml (${sitemapUrls.length} URLs).`
   );
 }
 

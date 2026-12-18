@@ -9,6 +9,7 @@ import PortalPage from './pages/PortalPage';
 import LogicLabShowcasePage from './pages/LogicLabShowcasePage';
 import PyqShowcasePage from './pages/PyqShowcasePage';
 import SamplePapersShowcasePage from './pages/SamplePapersShowcasePage';
+import CalculusLabPage from './pages/CalculusLabPage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import PiLogoMark from './components/PiLogoMark';
 import { isInstalledPortalApp } from './utils/appMode';
@@ -16,6 +17,7 @@ import {
   BookOpen,
   FileText,
   FileCheck2,
+  TrendingUp,
   Phone,
   MapPin,
   Globe,
@@ -72,6 +74,9 @@ const getPageFromHash = () => {
   }
   if (path.startsWith('/logic-lab') || hash.startsWith('#/logic-lab')) {
     return 'logic-lab-showcase';
+  }
+  if (path.startsWith('/calculus-lab') || hash.startsWith('#/calculus-lab')) {
+    return 'calculus-lab';
   }
   if (path.startsWith('/pyqs') || hash.startsWith('#/pyqs')) {
     return 'pyq-showcase';
@@ -764,6 +769,14 @@ const App = () => {
     window.scrollTo(0, 0);
   };
 
+  const handleOpenCalculusLab = (e) => {
+    if (e) e.preventDefault();
+    closeMenu();
+    window.history.pushState({}, '', '/calculus-lab/');
+    setCurrentPage('calculus-lab');
+    window.scrollTo(0, 0);
+  };
+
   const handleOpenPyqShowcase = (e) => {
     if (e) e.preventDefault();
     closeMenu();
@@ -800,6 +813,14 @@ const App = () => {
     closeMenu();
     window.history.pushState({}, '', '/notes/');
     setCurrentPage('notes');
+    window.scrollTo(0, 0);
+  };
+
+  const handleOpenPortal = (e) => {
+    if (e) e.preventDefault();
+    closeMenu();
+    window.history.pushState({}, '', '/#/portal');
+    setCurrentPage('portal');
     window.scrollTo(0, 0);
   };
 
@@ -863,6 +884,19 @@ const App = () => {
     );
   }
 
+  if (currentPage === 'calculus-lab') {
+    return (
+      <CalculusLabPage
+        onBackHome={handleBackHome}
+        onOpenNotes={handleOpenNotes}
+        onOpenSamplePapers={(e) => handleOpenSamplePapersShowcase(e)}
+        onOpenPyqs={handleOpenPyqShowcase}
+        onOpenLogicLab={handleOpenLogicLabShowcase}
+        onOpenPortal={handleOpenPortal}
+      />
+    );
+  }
+
   if (currentPage === 'pyq-showcase') {
     return (
       <PyqShowcasePage
@@ -870,6 +904,7 @@ const App = () => {
         onLaunchPortalPyqs={handleLaunchPortalPyqs}
         onOpenNotes={handleOpenNotes}
         onOpenLogicLab={handleOpenLogicLabShowcase}
+        onOpenSamplePapers={(e) => handleOpenSamplePapersShowcase(e)}
       />
     );
   }
@@ -1099,6 +1134,14 @@ const App = () => {
                 <span>Logic Lab</span>
               </a>
               <a
+                href="/calculus-lab/"
+                onClick={handleOpenCalculusLab}
+                className="hidden 2xl:inline-flex items-center gap-1 text-gray-700 hover:text-violet-700 font-semibold text-sm whitespace-nowrap transition-colors"
+              >
+                <TrendingUp className="h-4 w-4 text-violet-600 shrink-0" />
+                <span>Calculus Lab</span>
+              </a>
+              <a
                 href="#results"
                 className="hidden lg:inline text-gray-700 hover:text-blue-700 font-medium text-sm whitespace-nowrap transition-colors"
               >
@@ -1164,7 +1207,7 @@ const App = () => {
               className="fixed inset-0 top-16 bg-black/30 backdrop-blur-[1px] md:hidden z-40"
               aria-hidden="true"
             />
-            <div className="relative z-50 md:hidden bg-white border-t border-gray-100 shadow-xl px-4 pt-3 pb-5 space-y-1.5">
+            <div className="relative z-50 md:hidden bg-white border-t border-gray-100 shadow-xl px-4 pt-3 pb-5 space-y-1.5 max-h-[85vh] overflow-y-auto">
               <a
                 href="#/portal"
                 onClick={closeMenu}
@@ -1215,6 +1258,19 @@ const App = () => {
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-sky-700 text-white">
                   Interactive
+                </span>
+              </a>
+              <a
+                href="/calculus-lab/"
+                onClick={handleOpenCalculusLab}
+                className="flex items-center justify-between px-3.5 py-3 text-base font-bold text-violet-950 bg-violet-50 border border-violet-200 hover:bg-violet-100 rounded-xl transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-violet-700" />
+                  Calculus Lab (Free)
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-violet-700 text-white">
+                  No Login
                 </span>
               </a>
               <a
@@ -1412,7 +1468,7 @@ const App = () => {
               { value: '100 / 100', label: 'Many Perfect Board Centums' },
               { value: '92.26%', label: 'Peak ICSE Batch Average' },
               { value: 'Class VI → MCA', label: 'School Boards to Degree CS' },
-              { value: 'Free Resources', label: 'Notes, Sample Papers & PYQs' },
+              { value: 'Free Resources', label: 'Notes, Sample Papers & Labs' },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -1855,9 +1911,9 @@ const App = () => {
         </div>
       </section>
 
-      {/* Featured Interactive Product Showcase: Pi & Pixels Logic Gate Lab */}
+      {/* Featured Interactive Labs: Logic Gate Lab + Free Calculus Lab */}
       <section id="logic-lab" className="relative py-16 sm:py-22 bg-slate-50 border-b border-gray-200/80 overflow-hidden scroll-mt-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 border border-blue-500/25 p-6 sm:p-10 lg:p-12 shadow-2xl text-white relative overflow-hidden">
             {/* Subtle corner ambient glow */}
             <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-sky-500/15 blur-3xl" aria-hidden="true" />
@@ -1963,6 +2019,35 @@ const App = () => {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Open Companion Strip: Free Interactive Calculus Lab (No Login Required) */}
+          <div className="rounded-3xl border border-violet-200 bg-gradient-to-r from-violet-50 via-white to-blue-50 p-6 sm:p-8 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-700 text-white text-[11px] font-extrabold uppercase tracking-wider">
+                  <TrendingUp className="h-3.5 w-3.5" /> Interactive Calculus Lab
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold">
+                  100% Free • Open Without Login
+                </span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-950 tracking-tight">
+                Visualize Derivatives, Integrals, Area Between Curves &amp; AI Gradient Descent
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                Enter any function to inspect live <strong>Δx / Δy</strong> tangent slopes, <strong>LHD vs. RHD</strong> corners, <strong>+C</strong> antiderivative families, Riemann sum animators, and how machine learning uses derivatives to minimize loss — plus export branded A4 PDF lab sheets.
+              </p>
+            </div>
+            <a
+              href="/calculus-lab/"
+              onClick={handleOpenCalculusLab}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-sm font-extrabold shadow-md transition-colors"
+            >
+              <TrendingUp className="h-4 w-4" />
+              Launch Free Calculus Lab
+              <ArrowUpRight className="h-4 w-4" />
+            </a>
           </div>
         </div>
       </section>
@@ -2392,6 +2477,15 @@ const App = () => {
                     className="text-sky-300 hover:text-white font-semibold transition-colors"
                   >
                     Logic Gate Lab
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/calculus-lab/"
+                    onClick={handleOpenCalculusLab}
+                    className="text-violet-300 hover:text-white font-semibold transition-colors"
+                  >
+                    Calculus Lab (Free)
                   </a>
                 </li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>

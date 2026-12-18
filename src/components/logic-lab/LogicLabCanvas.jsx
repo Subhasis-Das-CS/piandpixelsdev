@@ -473,14 +473,32 @@ const LogicLabCanvas = ({
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const panRef = useRef(null);
+  const activePointersRef = useRef(new Map());
+  const pinchRef = useRef(null);
 
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+
   const [isPanning, setIsPanning] = useState(false);
   const [wiringFrom, setWiringFrom] = useState(null);
   const [hoveredWireId, setHoveredWireId] = useState(null);
 
   const vbW = BASE_W / camera.zoom;
   const vbH = BASE_H / camera.zoom;
+
+  // Computes exact SVG meet-aspect-ratio screen metrics so pinch focal-point math is pixel-accurate
+  const getSvgViewportMetrics = useCallback(() => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const fitScale = Math.min(rect.width / BASE_W, rect.height / BASE_H);
+    if (fitScale <= 0) return null;
+    const offsetX = (rect.width - BASE_W * fitScale) / 2;
+    const offsetY = (rect.height - BASE_H * fitScale) / 2;
+    return { rect, fitScale, offsetX, offsetY };
+  }, []);
 
   const clientToSvg = useCallback((clientX, clientY) => {
     const svg = svgRef.current;
@@ -493,6 +511,36 @@ const LogicLabCanvas = ({
     const transformed = pt.matrixTransform(ctm.inverse());
     return { x: transformed.x, y: transformed.y };
   }, []);
+
+  const beginPinchFromPointers = useCallback(() => {
+    const pts = Array.from(activePointersRef.current.values());
+    if (pts.length < 2) return;
+    const metrics = getSvgViewportMetrics();
+    if (!metrics) return;
+
+    const [p1, p2] = pts;
+    const cam = cameraRef.current;
+    const startDist = Math.max(10, Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY));
+    const midX = (p1.clientX + p2.clientX) / 2;
+    const midY = (p1.clientY + p2.clientY) / 2;
+
+    const relX = midX - metrics.rect.left - metrics.offsetX;
+    const relY = midY - metrics.rect.top - metrics.offsetY;
+    const pxPerWorld = metrics.fitScale * cam.zoom;
+
+    pinchRef.current = {
+      startDist,
+      startZoom: cam.zoom,
+      anchorWorldX: cam.x + relX / pxPerWorld,
+      anchorWorldY: cam.y + relY / pxPerWorld,
+    };
+
+    // Cancel any active single-finger drag, pan, or wiring cleanly
+    dragRef.current = null;
+    panRef.current = null;
+    setWiringFrom(null);
+    setIsPanning(true);
+  }, [getSvgViewportMetrics]);
 
   const handleFitToScreen = useCallback(() => {
     if (!nodes.length) {
@@ -556,6 +604,7 @@ const LogicLabCanvas = ({
     });
   }, []);
 
+  // Mouse wheel zoom + non-passive 2-finger touchmove guard (prevents mobile browser/WebView page zoom)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -587,11 +636,75 @@ const LogicLabCanvas = ({
       });
     };
 
+    const onTouchMoveGuard = (e) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('touchmove', onTouchMoveGuard, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchmove', onTouchMoveGuard);
+    };
   }, [clientToSvg]);
 
+  // Global cleanup so lifting a finger outside the canvas never leaves pinch/pan stuck
+  useEffect(() => {
+    const releasePointer = (e) => {
+      if (!activePointersRef.current.has(e.pointerId)) return;
+      activePointersRef.current.delete(e.pointerId);
+
+      if (pinchRef.current) {
+        if (activePointersRef.current.size >= 2) {
+          beginPinchFromPointers();
+        } else if (activePointersRef.current.size === 1) {
+          // Smoothly hand off remaining finger to 1-finger pan without jumping or triggering a click
+          const [rem] = Array.from(activePointersRef.current.values());
+          pinchRef.current = null;
+          panRef.current = {
+            startClientX: rem.clientX,
+            startClientY: rem.clientY,
+            startCamX: cameraRef.current.x,
+            startCamY: cameraRef.current.y,
+            moved: true,
+          };
+          setIsPanning(true);
+        } else {
+          pinchRef.current = null;
+          panRef.current = null;
+          setIsPanning(false);
+        }
+      }
+    };
+
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
+    return () => {
+      window.removeEventListener('pointerup', releasePointer);
+      window.removeEventListener('pointercancel', releasePointer);
+    };
+  }, [beginPinchFromPointers]);
+
+  // Capture-phase multi-touch tracker (runs BEFORE node/pin stopPropagation)
+  const handleSvgPointerDownCapture = (e) => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      activePointersRef.current.set(e.pointerId, {
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+
+      if (activePointersRef.current.size >= 2) {
+        beginPinchFromPointers();
+        e.stopPropagation();
+      }
+    }
+  };
+
   const handleSvgPointerDown = (e) => {
+    if (pinchRef.current || activePointersRef.current.size >= 2) return;
+
     const isBg = e.target === svgRef.current || e.target.dataset?.bg === 'true';
     if (!isBg) return;
 
@@ -603,14 +716,15 @@ const LogicLabCanvas = ({
     panRef.current = {
       startClientX: e.clientX,
       startClientY: e.clientY,
-      startCamX: camera.x,
-      startCamY: camera.y,
+      startCamX: cameraRef.current.x,
+      startCamY: cameraRef.current.y,
       moved: false,
     };
     setIsPanning(true);
   };
 
   const handleNodePointerDown = (e, node) => {
+    if (pinchRef.current || activePointersRef.current.size >= 2) return;
     e.stopPropagation();
     const pos = clientToSvg(e.clientX, e.clientY);
     onSelectNode(node.id);
@@ -627,6 +741,7 @@ const LogicLabCanvas = ({
   };
 
   const handleOutputPinPointerDown = (e, node) => {
+    if (pinchRef.current || activePointersRef.current.size >= 2) return;
     e.stopPropagation();
     const pinPos = getOutputPinPos(node);
     setWiringFrom({
@@ -639,6 +754,7 @@ const LogicLabCanvas = ({
   };
 
   const handleInputPinConnect = (e, targetNode, pinIndex) => {
+    if (pinchRef.current) return;
     e.stopPropagation();
     if (!wiringFrom) return;
     if (wiringFrom.fromNodeId !== targetNode.id) {
@@ -648,6 +764,43 @@ const LogicLabCanvas = ({
   };
 
   const handleCanvasPointerMove = (e) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, {
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+    }
+
+    // Active 2-finger pinch-to-zoom + 2-finger pan
+    if (pinchRef.current && activePointersRef.current.size >= 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const metrics = getSvgViewportMetrics();
+      if (!metrics) return;
+
+      const [p1, p2] = pts;
+      const pinch = pinchRef.current;
+      const curDist = Math.max(10, Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY));
+      const curMidX = (p1.clientX + p2.clientX) / 2;
+      const curMidY = (p1.clientY + p2.clientY) / 2;
+
+      const nextZoom = clamp(
+        Number((pinch.startZoom * (curDist / pinch.startDist)).toFixed(4)),
+        MIN_ZOOM,
+        MAX_ZOOM
+      );
+
+      const curRelX = curMidX - metrics.rect.left - metrics.offsetX;
+      const curRelY = curMidY - metrics.rect.top - metrics.offsetY;
+      const pxPerWorld = metrics.fitScale * nextZoom;
+
+      setCamera({
+        x: pinch.anchorWorldX - curRelX / pxPerWorld,
+        y: pinch.anchorWorldY - curRelY / pxPerWorld,
+        zoom: nextZoom,
+      });
+      return;
+    }
+
     const pan = panRef.current;
     if (pan) {
       const dist = Math.hypot(
@@ -697,7 +850,9 @@ const LogicLabCanvas = ({
     }
   };
 
-  const handleCanvasPointerUp = () => {
+  const handleCanvasPointerUp = (e) => {
+    if (pinchRef.current) return;
+
     if (panRef.current) {
       const wasClick = !panRef.current.moved;
       panRef.current = null;
@@ -718,25 +873,33 @@ const LogicLabCanvas = ({
     }
   };
 
+  const handleCanvasPointerLeave = (e) => {
+    // Only end mouse pan/drag on leave; touch gestures are cleaned up via window pointerup/cancel
+    if (e.pointerType === 'mouse') {
+      handleCanvasPointerUp(e);
+    }
+  };
+
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const zoomPct = Math.round(camera.zoom * 100);
 
   return (
     <div
       ref={containerRef}
-      className={`relative w-full bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-inner select-none ${
+      style={{ touchAction: 'none' }}
+      className={`relative w-full bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-inner select-none touch-none ${
         isFullscreen ? 'h-[calc(100vh-145px)]' : 'h-[470px] lg:h-[580px]'
       }`}
     >
       {wiringFrom && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-sky-500 text-slate-950 text-xs font-extrabold shadow-lg pointer-events-none whitespace-nowrap">
-          Click any green Input pin to connect • Click canvas to cancel
+          Tap any green Input pin to connect • Tap canvas to cancel
         </div>
       )}
 
       <div className="absolute top-3 left-3 z-20 hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/85 border border-slate-700/80 text-[10.5px] font-bold text-slate-300 backdrop-blur-sm pointer-events-none">
         <Move className="h-3 w-3 text-sky-400" />
-        <span>Drag background to Pan • Scroll to Zoom</span>
+        <span>Drag to Pan • Scroll or Pinch to Zoom</span>
       </div>
 
       <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-700/90 shadow-xl backdrop-blur-md">
@@ -801,6 +964,7 @@ const LogicLabCanvas = ({
       <svg
         ref={svgRef}
         viewBox={`${camera.x} ${camera.y} ${vbW} ${vbH}`}
+        style={{ touchAction: 'none' }}
         className={`w-full h-full touch-none ${
           wiringFrom
             ? 'cursor-crosshair'
@@ -808,10 +972,11 @@ const LogicLabCanvas = ({
             ? 'cursor-grabbing'
             : 'cursor-grab'
         }`}
+        onPointerDownCapture={handleSvgPointerDownCapture}
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
-        onPointerLeave={handleCanvasPointerUp}
+        onPointerLeave={handleCanvasPointerLeave}
         onPointerCancel={handleCanvasPointerUp}
       >
         <defs>
@@ -867,7 +1032,7 @@ const LogicLabCanvas = ({
               fill="#475569"
               fontFamily="sans-serif"
             >
-              Scroll to zoom • Drag background to pan • Select any gate to switch 2 / 3 / 4 inputs
+              Pinch or scroll to zoom • Drag background to pan • Select any gate to switch 2 / 3 / 4 inputs
             </text>
           </g>
         )}
