@@ -31,6 +31,7 @@ const PortalAdminCenter = () => {
   const [savedReports, setSavedReports] = useState([]);
   const [contents, setContents] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [pushTokens, setPushTokens] = useState([]);
   const [notifLoadError, setNotifLoadError] = useState('');
   const [tickets, setTickets] = useState([]);
 
@@ -81,6 +82,13 @@ const PortalAdminCenter = () => {
         setNotifLoadError(
           'Could not read portal_notifications. Publish the portal_notifications Firestore rule in Firebase Console to enable saving & loading notifications.'
         );
+      }
+
+      try {
+        const tokenSnap = await getDocs(collection(db, 'fcm_tokens'));
+        setPushTokens(tokenSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      } catch {
+        setPushTokens([]);
       }
 
       const pubMap = {};
@@ -251,6 +259,8 @@ const PortalAdminCenter = () => {
         <AdminNotificationsHub
           notifications={notifications}
           students={students}
+          pushTokens={pushTokens}
+          adminUser={auth?.currentUser || null}
           onNotificationsChange={setNotifications}
           loadError={notifLoadError}
         />

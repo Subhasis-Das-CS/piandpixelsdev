@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Bell,
+  BellRing,
+  BellOff,
   CheckCheck,
+  CheckCircle2,
   Pin,
   Clock,
   ArrowRight,
@@ -10,8 +13,12 @@ import {
   Video,
   BookOpen,
   AlertTriangle,
+  Loader2,
+  RefreshCw,
   X,
 } from 'lucide-react';
+import { auth } from '../../firebase';
+import { isPushSupported, enableMobilePush } from '../../utils/pushNotifications';
 
 const PRIORITY_STYLE = {
   info: {
@@ -67,10 +74,70 @@ const PortalNotificationsBell = ({
   onMarkAllRead,
   onActionNavigate,
   isPreviewMode = false,
+  authUser = null,
+  studentClassId = null,
 }) => {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushPermission, setPushPermission] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'default'
+  );
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushSynced, setPushSynced] = useState(false);
+  const [pushError, setPushError] = useState('');
   const containerRef = useRef(null);
+
+  const effectiveUser = authUser || auth?.currentUser || null;
+  const syncStorageKey = effectiveUser ? `pp_push_class_${effectiveUser.uid}` : null;
+
+  // Check browser/TWA push support on mount
+  useEffect(() => {
+    let active = true;
+    isPushSupported().then((supported) => {
+      if (!active) return;
+      setPushSupported(supported);
+      if (supported && typeof Notification !== 'undefined') {
+        setPushPermission(Notification.permission);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-sync device token & class topic if permission was already granted
+  useEffect(() => {
+    if (isPreviewMode || !pushSupported || pushPermission !== 'granted' || !effectiveUser || !syncStorageKey) {
+      return;
+    }
+
+    const currentClass = studentClassId || 'all';
+    const lastSyncedClass = localStorage.getItem(syncStorageKey);
+
+    if (lastSyncedClass === currentClass) {
+      setPushSynced(true);
+      return;
+    }
+
+    let cancelled = false;
+    enableMobilePush(effectiveUser, studentClassId, lastSyncedClass && lastSyncedClass !== 'all' ? lastSyncedClass : null)
+      .then(() => {
+        if (cancelled) return;
+        localStorage.setItem(syncStorageKey, currentClass);
+        setPushSynced(true);
+        setPushError('');
+      })
+      .catch((err) => {
+        if (!cancelled) console.warn('Push auto-sync skipped:', err?.message);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreviewMode, pushSupported, pushPermission, effectiveUser, studentClassId, syncStorageKey]);
 
   // Close popover on outside click or Escape key
   useEffect(() => {
@@ -90,6 +157,34 @@ const PortalNotificationsBell = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
+
+  const handleEnablePush = async () => {
+    if (!effectiveUser || pushLoading) return;
+    setPushLoading(true);
+    setPushError('');
+    try {
+      const prevClass = syncStorageKey ? localStorage.getItem(syncStorageKey) : null;
+      await enableMobilePush(
+        effectiveUser,
+        studentClassId,
+        prevClass && prevClass !== 'all' ? prevClass : null
+      );
+      if (typeof Notification !== 'undefined') {
+        setPushPermission(Notification.permission);
+      }
+      if (syncStorageKey) {
+        localStorage.setItem(syncStorageKey, studentClassId || 'all');
+      }
+      setPushSynced(true);
+    } catch (err) {
+      if (typeof Notification !== 'undefined') {
+        setPushPermission(Notification.permission);
+      }
+      setPushError(err?.message || 'Could not enable mobile alerts.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   const visibleList =
     filter === 'unread' ? notifications.filter((n) => !isRead(n.id)) : notifications;
@@ -177,6 +272,68 @@ const PortalNotificationsBell = ({
               <span className="text-[10px] font-bold text-amber-700">Preview Mode</span>
             )}
           </div>
+
+          {/* Mobile Status-Bar Push Alerts Strip */}
+          {!isPreviewMode && pushSupported && effectiveUser && (
+            <div className="px-4 py-2.5 bg-indigo-50/70 border-b border-indigo-100 shrink-0">
+              {pushPermission === 'granted' && pushSynced ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    Mobile alerts active on this device
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleEnablePush}
+                    disabled={pushLoading}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                    title="Refresh device push registration"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${pushLoading ? 'animate-spin' : ''}`} />
+                    Re-sync
+                  </button>
+                </div>
+              ) : pushPermission === 'denied' ? (
+                <div className="flex items-start gap-2 text-[11px] text-amber-800">
+                  <BellOff className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-600" />
+                  <span>
+                    Mobile alerts are blocked. Allow notifications for <strong>Pi &amp; Pixels</strong> in your phone or browser settings.
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold text-indigo-950 leading-tight">
+                      Get alerts on your phone bar
+                    </p>
+                    <p className="text-[10px] text-indigo-700 leading-tight mt-0.5">
+                      Instant notice for tests, notes &amp; new videos
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleEnablePush}
+                    disabled={pushLoading}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-[11px] font-extrabold shadow-xs transition-colors"
+                  >
+                    {pushLoading ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enabling…
+                      </>
+                    ) : (
+                      <>
+                        <BellRing className="h-3.5 w-3.5" /> Enable Alerts
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {pushError && (
+                <p className="mt-1.5 text-[10px] font-bold text-rose-700">{pushError}</p>
+              )}
+            </div>
+          )}
 
           {/* Notification Items List */}
           <div className="flex-1 overflow-y-auto divide-y divide-gray-100">

@@ -14,6 +14,8 @@ import {
   setDoc,
   deleteDoc,
   onSnapshot,
+  query,
+  where,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PiLoader from '../components/portal/PiLoader';
@@ -34,6 +36,7 @@ import {
 import { STATIC_PYQ_PAPERS } from '../data/pyqPapersData';
 import { PortalLoginGate, PortalOnboardingForm } from '../components/portal/PortalAuthOnboarding';
 import { isInstalledPortalApp } from '../utils/appMode';
+import { listenForegroundMessages } from '../utils/pushNotifications';
 import PortalPracticeArena from '../components/portal/PortalPracticeArena';
 import PortalDashboard from '../components/portal/PortalDashboard';
 import PortalProfileBadges from '../components/portal/PortalProfileBadges';
@@ -71,6 +74,7 @@ import {
   Flame,
   Trophy,
   ArrowLeft,
+  BellRing,
 } from 'lucide-react';
 
 const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
@@ -93,9 +97,11 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [reportedQuestion, setReportedQuestion] = useState(null);
   const [logicLabDirty, setLogicLabDirty] = useState(false);
+  const [foregroundPush, setForegroundPush] = useState(null);
 
   const syncTimerRef = useRef(null);
   const cloudTopicsRef = useRef([]);
+  const pushToastTimerRef = useRef(null);
 
   useEffect(() => {
     cloudTopicsRef.current = cloudPracticeTopics;
@@ -108,6 +114,41 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     });
     return () => unsub();
   }, []);
+
+  // Listen for FCM push notifications while the portal is open in the foreground
+  useEffect(() => {
+    if (!authUser || !profile) return undefined;
+
+    let active = true;
+    let unsub = () => {};
+
+    listenForegroundMessages((payload) => {
+      if (!active) return;
+      const title = payload?.data?.title || payload?.notification?.title || 'Pi & Pixels Notice';
+      const body = payload?.data?.body || payload?.notification?.body || '';
+      const targetTab = payload?.data?.targetTab || '';
+
+      setForegroundPush({ title, body, targetTab });
+      if (pushToastTimerRef.current) clearTimeout(pushToastTimerRef.current);
+      pushToastTimerRef.current = setTimeout(() => {
+        setForegroundPush(null);
+      }, 7000);
+    })
+      .then((fn) => {
+        if (active && typeof fn === 'function') {
+          unsub = fn;
+        } else if (typeof fn === 'function') {
+          fn();
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unsub();
+      if (pushToastTimerRef.current) clearTimeout(pushToastTimerRef.current);
+    };
+  }, [authUser, profile]);
 
   // Real-time sync of Admin-uploaded Cloud Practice MCQs
   useEffect(() => {
@@ -514,6 +555,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     await signOut(auth);
     setAdminPreviewClassId(null);
     setLogicLabDirty(false);
+    setForegroundPush(null);
     setProfile(null);
     setAnswers({});
     setBookmarks({});
@@ -556,8 +598,21 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
       console.warn('Could not clean up logic_circuits subcollection:', err);
     }
 
+    // Remove registered mobile push tokens for this account
+    try {
+      const tokenSnap = await getDocs(
+        query(collection(db, 'fcm_tokens'), where('uid', '==', uid))
+      );
+      if (!tokenSnap.empty) {
+        await Promise.all(tokenSnap.docs.map((d) => deleteDoc(d.ref)));
+      }
+    } catch (err) {
+      console.warn('Could not clean up fcm_tokens:', err);
+    }
+
     try {
       localStorage.removeItem(`pi_pixels_logic_draft_${uid}`);
+      localStorage.removeItem(`pp_push_class_${uid}`);
     } catch {
       // Ignore storage access errors
     }
@@ -585,6 +640,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
 
     setAdminPreviewClassId(null);
     setLogicLabDirty(false);
+    setForegroundPush(null);
     setProfile(null);
     setAnswers({});
     setBookmarks({});
@@ -814,6 +870,8 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
               onMarkAllRead={markAllNotifsRead}
               onActionNavigate={handleNotificationNavigate}
               isPreviewMode={isPreviewingOtherClass}
+              authUser={authUser}
+              studentClassId={profile?.classId}
             />
 
             <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">
@@ -983,6 +1041,45 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
           )}
         </main>
       </div>
+
+      {/* Foreground Mobile Push Toast */}
+      {foregroundPush && (
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-slate-950 text-white rounded-2xl border border-slate-700 shadow-2xl p-4 flex items-start gap-3 print:hidden">
+          <div className="p-2 rounded-xl bg-blue-600/20 text-sky-300 shrink-0">
+            <BellRing className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold text-white leading-snug">
+              {foregroundPush.title}
+            </p>
+            {foregroundPush.body && (
+              <p className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+                {foregroundPush.body}
+              </p>
+            )}
+            {foregroundPush.targetTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleNotificationNavigate(foregroundPush.targetTab);
+                  setForegroundPush(null);
+                }}
+                className="mt-2 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-[11px] font-extrabold text-white"
+              >
+                Open Now
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setForegroundPush(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
-import { db } from '../../../firebase';
+import { auth, db } from '../../../firebase';
 import { PORTAL_CLASSES } from '../../../data/portalConfig';
+import { sendMobilePushBroadcast } from '../../../utils/pushNotifications';
 import {
   Bell,
   Plus,
@@ -22,6 +23,9 @@ import {
   FileSpreadsheet,
   Info,
   Sparkles,
+  Smartphone,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 
 const NOTIFICATION_PRIORITIES = [
@@ -136,18 +140,25 @@ const formatDateShort = (iso) => {
 const AdminNotificationsHub = ({
   notifications = [],
   students = [],
+  pushTokens = [],
+  adminUser = null,
   onNotificationsChange,
   loadError = '',
 }) => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [sendMobilePush, setSendMobilePush] = useState(true);
+  const [repushingId, setRepushingId] = useState(null);
+  const [pushFeedback, setPushFeedback] = useState(null); // { type: 'success' | 'error', text: string }
   const [studentPickerFilter, setStudentPickerFilter] = useState('all');
 
   // Manage list filters
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'archived' | 'expired'
   const [audienceFilter, setAudienceFilter] = useState('any'); // 'any' | 'all' | 'class' | 'student'
   const [searchQuery, setSearchQuery] = useState('');
+
+  const effectiveAdmin = adminUser || auth?.currentUser || null;
 
   const getClassLabel = (cid) =>
     PORTAL_CLASSES.find((c) => c.id === cid)?.label || cid;
@@ -159,6 +170,18 @@ const AdminNotificationsHub = ({
         .sort((a, b) => (a.name || '').localeCompare(b.name || '')),
     [students, studentPickerFilter]
   );
+
+  // Count subscribed push devices matching the current target audience
+  const targetDeviceCount = useMemo(() => {
+    if (form.targetType === 'all') return pushTokens.length;
+    if (form.targetType === 'class') {
+      return pushTokens.filter((t) => t.classId === form.targetClassId).length;
+    }
+    if (form.targetType === 'student' && form.targetUid) {
+      return pushTokens.filter((t) => t.uid === form.targetUid).length;
+    }
+    return 0;
+  }, [pushTokens, form.targetType, form.targetClassId, form.targetUid]);
 
   const resolveTargetLabel = (data) => {
     if (data.targetType === 'all') return 'All Students';
@@ -204,6 +227,8 @@ const AdminNotificationsHub = ({
     }
 
     setSaving(true);
+    setPushFeedback(null);
+
     const actionMeta = ACTION_TABS.find((a) => a.id === form.actionTab);
     const payload = {
       targetType: form.targetType,
@@ -233,7 +258,40 @@ const AdminNotificationsHub = ({
         const ref = await addDoc(collection(db, 'portal_notifications'), createdPayload);
         onNotificationsChange((prev) => [{ id: ref.id, ...createdPayload }, ...prev]);
       }
+
+      // Send native Android / Web Push via Cloudflare Worker when checked
+      if (sendMobilePush && payload.active && payload.targetType !== 'student') {
+        try {
+          const targetClass =
+            payload.targetType === 'class' ? payload.targetClassId : 'all';
+          await sendMobilePushBroadcast(effectiveAdmin, {
+            title: payload.title,
+            message: payload.message,
+            targetClass,
+            targetTab: payload.actionTab || 'dashboard',
+          });
+          setPushFeedback({
+            type: 'success',
+            text: `Notification saved & pushed to Android mobile bar (${payload.targetLabel}).`,
+          });
+        } catch (pushErr) {
+          console.error('Mobile push broadcast error:', pushErr);
+          setPushFeedback({
+            type: 'error',
+            text: `Saved to portal bell, but mobile push failed: ${pushErr?.message || 'Check Worker URL / secrets.'}`,
+          });
+        }
+      } else {
+        setPushFeedback({
+          type: 'success',
+          text: editingId
+            ? 'Notification updated in Student Portal bell.'
+            : 'Notification published to Student Portal bell.',
+        });
+      }
+
       setForm(EMPTY_FORM);
+      setSendMobilePush(true);
     } catch (err) {
       console.error('Publish notification error:', err);
       alert(
@@ -244,8 +302,42 @@ const AdminNotificationsHub = ({
     }
   };
 
+  const handleRepushMobile = async (item) => {
+    if (item.targetType === 'student' || repushingId) return;
+    const targetLabel = item.targetLabel || resolveTargetLabel(item);
+    if (!window.confirm(`Send a mobile notification bar alert now to "${targetLabel}"?`)) {
+      return;
+    }
+
+    setRepushingId(item.id);
+    setPushFeedback(null);
+    try {
+      const targetClass = item.targetType === 'class' ? item.targetClassId : 'all';
+      await sendMobilePushBroadcast(effectiveAdmin, {
+        title: item.title,
+        message: item.message,
+        targetClass,
+        targetTab: item.actionTab || 'dashboard',
+      });
+      setPushFeedback({
+        type: 'success',
+        text: `Mobile bar push sent to ${targetLabel}: "${item.title}"`,
+      });
+    } catch (err) {
+      console.error('Re-push error:', err);
+      setPushFeedback({
+        type: 'error',
+        text: `Mobile push failed: ${err?.message || 'Check Cloudflare Worker settings.'}`,
+      });
+    } finally {
+      setRepushingId(null);
+    }
+  };
+
   const handleEditStart = (item) => {
     setEditingId(item.id);
+    setSendMobilePush(false); // Avoid accidental duplicate pushes when editing text
+    setPushFeedback(null);
     setForm({
       targetType: item.targetType || 'all',
       targetClassId: item.targetClassId || 'class-10',
@@ -280,6 +372,7 @@ const AdminNotificationsHub = ({
     if (editingId === id) {
       setEditingId(null);
       setForm(EMPTY_FORM);
+      setSendMobilePush(true);
     }
   };
 
@@ -288,12 +381,40 @@ const AdminNotificationsHub = ({
   const activeCount = notifications.filter(
     (n) => n.active !== false && !isExpired(n.expiresAt)
   ).length;
+  const mobilePushEligible = form.targetType !== 'student' && form.active;
 
   return (
     <div className="space-y-5">
       {loadError && (
         <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">
           {loadError}
+        </div>
+      )}
+
+      {pushFeedback && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+            pushFeedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            {pushFeedback.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            )}
+            {pushFeedback.text}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPushFeedback(null)}
+            className="p-1 rounded-lg hover:bg-black/5"
+            aria-label="Dismiss status"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -321,6 +442,7 @@ const AdminNotificationsHub = ({
                 onClick={() => {
                   setEditingId(null);
                   setForm(EMPTY_FORM);
+                  setSendMobilePush(true);
                 }}
                 className="text-xs font-bold text-rose-600 hover:underline inline-flex items-center gap-1"
               >
@@ -530,6 +652,49 @@ const AdminNotificationsHub = ({
             </label>
           </div>
 
+          {/* Android Mobile Bar Push Toggle */}
+          <div
+            className={`p-3 rounded-xl border transition-colors ${
+              mobilePushEligible && sendMobilePush
+                ? 'bg-indigo-50/80 border-indigo-200'
+                : 'bg-gray-50 border-gray-200'
+            }`}
+          >
+            <label
+              className={`flex items-start gap-2.5 ${
+                mobilePushEligible ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={mobilePushEligible && sendMobilePush}
+                disabled={!mobilePushEligible}
+                onChange={(e) => setSendMobilePush(e.target.checked)}
+                className="mt-0.5 rounded border-indigo-300 text-indigo-700"
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-indigo-950 inline-flex items-center gap-1.5">
+                    <Smartphone className="h-3.5 w-3.5 text-indigo-700" />
+                    Also send to Android Mobile Notification Bar
+                  </span>
+                  {form.targetType !== 'student' && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-extrabold text-indigo-800">
+                      {targetDeviceCount} device{targetDeviceCount === 1 ? '' : 's'} enabled
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-gray-600 mt-0.5">
+                  {form.targetType === 'student'
+                    ? 'Mobile status-bar push works for All Students or Specific Class. 1-student notices appear inside their Portal Bell.'
+                    : !form.active
+                    ? 'Enable "Active Immediately" above to send a mobile bar push right away.'
+                    : 'Pops up on phones with sound & vibration even when the Pi & Pixels app is closed.'}
+                </p>
+              </div>
+            </label>
+          </div>
+
           {/* Live Student Notification Card Preview */}
           {(form.title.trim() || form.message.trim()) && (
             <div className="space-y-1.5 pt-1">
@@ -565,13 +730,24 @@ const AdminNotificationsHub = ({
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-extrabold shadow-sm disabled:opacity-60"
+            className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-extrabold shadow-sm disabled:opacity-60 inline-flex items-center justify-center gap-2"
           >
-            {saving
-              ? 'Saving...'
-              : editingId
-              ? 'Update Notification'
-              : 'Publish Notification'}
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {mobilePushEligible && sendMobilePush ? 'Publishing & Pushing...' : 'Saving...'}
+              </>
+            ) : editingId ? (
+              mobilePushEligible && sendMobilePush ? (
+                'Update & Push to Mobile'
+              ) : (
+                'Update Notification'
+              )
+            ) : mobilePushEligible && sendMobilePush ? (
+              'Publish & Push to Mobile'
+            ) : (
+              'Publish Notification'
+            )}
           </button>
         </form>
 
@@ -584,7 +760,10 @@ const AdminNotificationsHub = ({
                 Notifications Feed ({activeCount} Live / {notifications.length} Total)
               </h3>
               <p className="text-[11px] text-gray-500">
-                Stored in <code className="font-mono">portal_notifications</code> — ready for the student notification bell.
+                Stored in <code className="font-mono">portal_notifications</code> •{' '}
+                <span className="font-bold text-indigo-700">
+                  {pushTokens.length} mobile alert device{pushTokens.length === 1 ? '' : 's'} registered
+                </span>
               </p>
             </div>
           </div>
@@ -640,6 +819,7 @@ const AdminNotificationsHub = ({
                 const Icon = meta.icon;
                 const exp = isExpired(n.expiresAt);
                 const paused = n.active === false;
+                const canRepush = n.targetType !== 'student' && !paused && !exp;
 
                 return (
                   <div
@@ -686,6 +866,21 @@ const AdminNotificationsHub = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
+                        {canRepush && (
+                          <button
+                            type="button"
+                            onClick={() => handleRepushMobile(n)}
+                            disabled={repushingId === n.id}
+                            className="p-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                            title="Re-push to Android mobile bar"
+                          >
+                            {repushingId === n.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Smartphone className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleEditStart(n)}
