@@ -10,7 +10,7 @@ import {
   resolvePaperKind,
 } from '../../utils/pyqPaperSync';
 import {
-  openBrandedQuestionPaperPdf,
+  shareBrandedQuestionPaperPdf,
   buildSamplePaperShareText,
 } from '../../utils/samplePaperPdfExporter';
 import {
@@ -21,12 +21,12 @@ import {
   Check,
   Printer,
   Share2,
-  FileDown,
   Clock,
   Award,
   CheckCircle2,
   Upload,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 
 const PortalPyqPapers = ({
@@ -69,6 +69,7 @@ const PortalPyqPapers = ({
   const [revealedSolutions, setRevealedSolutions] = useState({});
   const [copiedKey, setCopiedKey] = useState(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [sharingPdf, setSharingPdf] = useState(false);
 
   // Reset active selection cleanly when switching classes or between PYQ and Sample Papers
   useEffect(() => {
@@ -133,23 +134,32 @@ const PortalPyqPapers = ({
     setTimeout(() => setCopiedKey(null), 1600);
   };
 
-  const handleExportShareablePdf = () => {
-    if (!activePaper) return;
-    openBrandedQuestionPaperPdf(activePaper, {
-      classLabel: `${classInfo.label} ${boardName}`,
-    });
+  const handleSharePdf = async () => {
+    if (!activePaper || sharingPdf) return;
+    setSharingPdf(true);
+    try {
+      await shareBrandedQuestionPaperPdf(
+        { ...activePaper, paperKind: effectiveMode },
+        { classLabel: `${classInfo.label} ${boardName}` }
+      );
+    } finally {
+      setSharingPdf(false);
+    }
   };
 
   const handleShareInvite = async () => {
     if (!activePaper) return;
+    const paperWithKind = { ...activePaper, paperKind: effectiveMode };
     const text = buildSamplePaperShareText(
-      activePaper,
+      paperWithKind,
       `${classInfo.label} (${boardName})`
     );
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `${activePaper.examTitle} — Free Sample Paper | Pi & Pixels`,
+          title: `${activePaper.examTitle} — Free ${
+            isPyqMode ? 'Board PYQ Paper' : 'Sample Paper'
+          } | Pi & Pixels`,
           text,
         });
         return;
@@ -311,11 +321,9 @@ const PortalPyqPapers = ({
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-extrabold">
                   {classInfo.label} • {activePaper?.maxMarks || classInfo.maxMarks} Marks
                 </span>
-                {!isPyqMode && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold">
-                    100% Free
-                  </span>
-                )}
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold">
+                  100% Free
+                </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 {activePaper?.subject || classInfo.subject} • Presented in authentic {boardName} exam sheet format. All solutions stay hidden until you click <strong>Show Solution</strong>.
@@ -438,36 +446,42 @@ const PortalPyqPapers = ({
                 )}
               </button>
 
-              {!isPyqMode && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleExportShareablePdf}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition-colors"
-                    title="Export branded Pi & Pixels Question Paper PDF without solutions to share with friends"
-                  >
-                    <FileDown className="h-3.5 w-3.5" />
+              <button
+                type="button"
+                disabled={sharingPdf}
+                onClick={handleSharePdf}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-65 text-white text-xs font-extrabold shadow-xs transition-colors"
+                title="Generate branded Pi & Pixels Question Paper PDF (no solutions) and open share options"
+              >
+                {sharingPdf ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Preparing PDF...
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-3.5 w-3.5" />
                     Share PDF (No Solutions)
-                  </button>
+                  </>
+                )}
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={handleShareInvite}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold transition-colors"
-                    title="Share Pi & Pixels free sample paper link"
-                  >
-                    {shareCopied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied Link
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="h-3.5 w-3.5" /> Share
-                      </>
-                    )}
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={handleShareInvite}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold transition-colors"
+                title={`Share Pi & Pixels free ${isPyqMode ? 'Board PYQ' : 'sample paper'} link`}
+              >
+                {shareCopied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied Link
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-3.5 w-3.5" /> Share Link
+                  </>
+                )}
+              </button>
 
               <button
                 type="button"

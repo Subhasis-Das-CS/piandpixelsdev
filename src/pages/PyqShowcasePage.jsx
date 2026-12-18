@@ -16,13 +16,13 @@ import {
   countPaperQuestions,
 } from '../utils/pyqPaperSync';
 import {
+  shareBrandedQuestionPaperPdf,
   openBrandedQuestionPaperPdf,
   buildSamplePaperShareText,
 } from '../utils/samplePaperPdfExporter';
 import {
   FileText,
   FileCheck2,
-  FileDown,
   Share2,
   Check,
   Lock,
@@ -107,6 +107,7 @@ const PyqShowcasePage = ({
   const [cloudPapers, setCloudPapers] = useState([]);
   const [loadingCloud, setLoadingCloud] = useState(true);
   const [shareCopiedId, setShareCopiedId] = useState(null);
+  const [sharingPdfId, setSharingPdfId] = useState(null);
 
   // Sync browser Back/Forward navigation cleanly
   useEffect(() => {
@@ -208,7 +209,7 @@ const PyqShowcasePage = ({
     let nextTitle =
       'ICSE & ISC Board PYQ Papers (2023–2026) with Solutions | Pi & Pixels';
     let nextDesc =
-      'Read official ICSE Class 10 Computer Applications and ISC Class 12 Computer Science Board Question Papers (2023–2026) online or download printable PDFs free. Sign in free on Pi & Pixels Student Portal for step-by-step solutions.';
+      'Read official ICSE Class 10 Computer Applications and ISC Class 12 Computer Science Board Question Papers (2023–2026) online or share printable PDFs free. Sign in free on Pi & Pixels Student Portal for step-by-step solutions.';
 
     if (focusedPaper) {
       targetPath = `/pyqs/${focusedPaper.trackSlug}/${focusedPaper.year}/`;
@@ -265,21 +266,50 @@ const PyqShowcasePage = ({
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   };
 
-  const handleExportPdf = (fullPaper, catalogPaper) => {
+  // Generates a real .pdf File (Questions ONLY) and opens native OS Share Sheet / Share Options Modal
+  const handleSharePdf = async (fullPaper, catalogPaper) => {
+    if (!fullPaper || !catalogPaper || sharingPdfId) return;
+    setSharingPdfId(catalogPaper.id);
+    try {
+      await shareBrandedQuestionPaperPdf(
+        { ...fullPaper, paperKind: 'pyq', year: catalogPaper.year || fullPaper.year },
+        {
+          classLabel: `${catalogPaper.classLabel || ''} ${
+            catalogPaper.board || fullPaper.board || ''
+          }`.trim(),
+        }
+      );
+    } finally {
+      setSharingPdfId(null);
+    }
+  };
+
+  // Explicit Print View (only triggered when user clicks Print)
+  const handlePrintPdf = (fullPaper, catalogPaper) => {
     if (!fullPaper) return;
-    openBrandedQuestionPaperPdf(fullPaper, {
-      classLabel: `${catalogPaper?.classLabel || ''} ${catalogPaper?.board || fullPaper.board || ''}`.trim(),
-    });
+    openBrandedQuestionPaperPdf(
+      { ...fullPaper, paperKind: 'pyq', year: catalogPaper?.year || fullPaper.year },
+      {
+        classLabel: `${catalogPaper?.classLabel || ''} ${
+          catalogPaper?.board || fullPaper.board || ''
+        }`.trim(),
+      }
+    );
   };
 
   const handleSharePaper = async (fullPaper, catalogPaper) => {
     if (!catalogPaper) return;
     const url = `${SITE_URL}/pyqs/${catalogPaper.trackSlug}/${catalogPaper.year}/`;
-    const baseText = buildSamplePaperShareText(
-      fullPaper || catalogPaper,
+    const paperObj = {
+      ...(fullPaper || catalogPaper),
+      paperKind: 'pyq',
+      classId: catalogPaper.classId,
+      year: catalogPaper.year,
+    };
+    const text = buildSamplePaperShareText(
+      paperObj,
       `${catalogPaper.classLabel} (${catalogPaper.board})`
     );
-    const text = `${baseText}\nDirect Paper Link: ${url}`;
 
     try {
       if (navigator.share) {
@@ -430,7 +460,7 @@ const PyqShowcasePage = ({
                   ? focusedPaper.seoDescription
                   : activeTrackObj
                   ? activeTrackObj.seoDescription
-                  : 'Read complete official CISCE board question papers online or export printable PDFs without signing in. Sign in free with Google anytime to reveal board-ready solutions, Java code, Variable Description Tables (VDT), and SVG Karnaugh Maps.'}
+                  : 'Read complete official CISCE board question papers online or share branded PDFs without signing in. Sign in free with Google anytime to reveal board-ready solutions, Java code, Variable Description Tables (VDT), and SVG Karnaugh Maps.'}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -467,9 +497,9 @@ const PyqShowcasePage = ({
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Printer className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+                  <Share2 className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Print-Friendly PDF Export:</strong> Download clean, low-ink question paper PDFs for timed mock tests.
+                    <strong>Share &amp; Save PDF:</strong> Send clean, low-ink question paper PDFs directly via WhatsApp, Gmail &amp; more.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -530,14 +560,35 @@ const PyqShowcasePage = ({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {activeFullPaper && (
-                    <button
-                      type="button"
-                      onClick={() => handleExportPdf(activeFullPaper, focusedPaper)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition-colors"
-                    >
-                      <FileDown className="h-3.5 w-3.5" />
-                      Download Branded PDF (No Solutions)
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={sharingPdfId === focusedPaper.id}
+                        onClick={() => handleSharePdf(activeFullPaper, focusedPaper)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-65 text-white text-xs font-extrabold shadow-xs transition-colors"
+                      >
+                        {sharingPdfId === focusedPaper.id ? (
+                          <>
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                            Preparing PDF...
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="h-3.5 w-3.5" />
+                            Share PDF (No Solutions)
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePrintPdf(activeFullPaper, focusedPaper)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-extrabold transition-colors"
+                      >
+                        <Printer className="h-3.5 w-3.5 text-slate-700" />
+                        Print
+                      </button>
+                    </>
                   )}
 
                   <button
@@ -547,11 +598,11 @@ const PyqShowcasePage = ({
                   >
                     {shareCopiedId === focusedPaper.id ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied Link
                       </>
                     ) : (
                       <>
-                        <Share2 className="h-3.5 w-3.5" /> Share
+                        <Share2 className="h-3.5 w-3.5" /> Share Link
                       </>
                     )}
                   </button>
@@ -970,7 +1021,7 @@ const PyqShowcasePage = ({
                   : 'All Official Board Question Papers (2023–2026)'}
               </h2>
               <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                Open any paper directly to read all questions or download a printable PDF — sign in free whenever you want to check solutions.
+                Open any paper directly to read all questions or share a branded PDF — sign in free whenever you want to check solutions.
               </p>
             </div>
           </div>
@@ -980,6 +1031,7 @@ const PyqShowcasePage = ({
               const isFocused = focusedPaper?.id === paper.id;
               const livePaper = fullPaperMap.get(`${paper.classId}-${Number(paper.year)}`) || null;
               const liveCounts = livePaper ? countPaperQuestions(livePaper) : null;
+              const isSharingThis = sharingPdfId === paper.id;
 
               return (
                 <article
@@ -1053,11 +1105,21 @@ const PyqShowcasePage = ({
                       {livePaper ? (
                         <button
                           type="button"
-                          onClick={() => handleExportPdf(livePaper, paper)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+                          disabled={Boolean(sharingPdfId)}
+                          onClick={() => handleSharePdf(livePaper, paper)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-60 text-indigo-900 border border-indigo-200 text-xs font-bold transition-colors"
                         >
-                          <FileDown className="h-3.5 w-3.5 text-blue-700" />
-                          Export PDF
+                          {isSharingThis ? (
+                            <>
+                              <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-700" />
+                              Preparing...
+                            </>
+                          ) : (
+                            <>
+                              <Share2 className="h-3.5 w-3.5 text-indigo-700" />
+                              Share PDF
+                            </>
+                          )}
                         </button>
                       ) : (
                         <button
@@ -1095,7 +1157,7 @@ const PyqShowcasePage = ({
               Free Sample Question Papers (Classes 8–12)
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed">
-              Practice fresh CISCE-pattern mock papers for ICSE Classes 8–10 and ISC Classes 11–12 with print-friendly PDF export.
+              Practice fresh CISCE-pattern mock papers for ICSE Classes 8–10 and ISC Classes 11–12 with shareable PDF export.
             </p>
             <button
               type="button"

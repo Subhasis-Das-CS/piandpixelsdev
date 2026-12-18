@@ -1078,16 +1078,20 @@ const App = () => {
       <nav className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-b border-gray-200/80 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 sm:h-20 items-center gap-2">
-            {/* Logo area */}
-            <a href="#home" onClick={closeMenu} className="flex items-center space-x-2.5 group shrink-0">
+            {/* Logo area — shrinks cleanly on narrow phones so hamburger stays visible */}
+            <a
+              href="#home"
+              onClick={closeMenu}
+              className="flex items-center space-x-2 sm:space-x-2.5 group min-w-0 flex-1 md:flex-none"
+            >
               <div className="bg-gradient-to-br from-blue-700 to-indigo-700 group-hover:from-blue-800 group-hover:to-indigo-800 p-1.5 sm:p-2 rounded-xl transition-all shadow-sm shrink-0">
                 <PiLogoMark className="h-6 w-6 sm:h-7 sm:w-7" />
               </div>
-              <div className="flex flex-col">
-                <span className="text-lg sm:text-xl lg:text-2xl font-extrabold text-blue-950 tracking-tight leading-none whitespace-nowrap">
+              <div className="flex flex-col min-w-0">
+                <span className="text-base sm:text-xl lg:text-2xl font-extrabold text-blue-950 tracking-tight leading-none truncate">
                   Pi <span className="text-blue-600">&amp;</span> Pixels
                 </span>
-                <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 tracking-wider uppercase mt-0.5 whitespace-nowrap">
+                <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 tracking-wide sm:tracking-wider uppercase mt-0.5 truncate">
                   Academy of Computer Science
                 </span>
               </div>
@@ -1169,12 +1173,12 @@ const App = () => {
               </a>
             </div>
 
-            {/* Mobile quick pills + menu button */}
+            {/* Mobile quick pills + always-visible hamburger button */}
             <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <a
                 href="/sample-papers/"
                 onClick={(e) => handleOpenSamplePapersShowcase(e)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-bold"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold"
               >
                 <FileCheck2 className="h-3.5 w-3.5 text-indigo-700" />
                 <span>Papers</span>
@@ -1182,18 +1186,19 @@ const App = () => {
               <a
                 href="#/portal"
                 onClick={closeMenu}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900 text-white text-[11px] font-bold active:bg-slate-800"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold active:bg-slate-800 shrink-0"
               >
                 <LayoutDashboard className="h-3.5 w-3.5 text-sky-300" />
                 <span>Portal</span>
               </a>
               <button
+                type="button"
                 onClick={toggleMenu}
-                className="p-2 rounded-lg text-gray-700 hover:text-blue-700 hover:bg-gray-100 focus:outline-none"
+                className="p-2 rounded-lg text-gray-800 bg-gray-50 border border-gray-200 hover:text-blue-700 hover:bg-gray-100 focus:outline-none shrink-0"
                 aria-label="Toggle navigation menu"
                 aria-expanded={isMenuOpen}
               >
-                {isMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+                {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
             </div>
           </div>

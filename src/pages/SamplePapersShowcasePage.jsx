@@ -13,15 +13,14 @@ import {
   countPaperQuestions,
 } from '../utils/pyqPaperSync';
 import {
+  shareBrandedQuestionPaperPdf,
   openBrandedQuestionPaperPdf,
-  buildSamplePaperShareText,
 } from '../utils/samplePaperPdfExporter';
 import {
   ArrowLeft,
   FileCheck2,
-  FileDown,
   Share2,
-  Check,
+  Printer,
   Lock,
   Clock,
   Award,
@@ -94,7 +93,7 @@ const SamplePapersShowcasePage = ({
   const [cloudSamples, setCloudSamples] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [shareCopiedId, setShareCopiedId] = useState(null);
+  const [sharingPdfId, setSharingPdfId] = useState(null);
 
   // Sync browser Back / Forward buttons cleanly
   useEffect(() => {
@@ -195,13 +194,13 @@ const SamplePapersShowcasePage = ({
     if (activePaper) {
       const cfg = CLASS_PAPER_DEFAULTS[activePaper.classId] || CLASS_PAPER_DEFAULTS['class-10'];
       title = `${activePaper.examTitle} (${cfg.board} ${cfg.label}) — Free PDF | Pi & Pixels`;
-      desc = `Free ${cfg.board} ${cfg.label} ${activePaper.subject} Sample Question Paper (${activePaper.maxMarks} Marks, ${activePaper.timeAllowed}) by Subhasis Sir at Pi & Pixels. Export printable PDF and sign in free for complete step-by-step model solutions.`;
+      desc = `Free ${cfg.board} ${cfg.label} ${activePaper.subject} Sample Question Paper (${activePaper.maxMarks} Marks, ${activePaper.timeAllowed}) by Subhasis Sir at Pi & Pixels. Share or download PDF and sign in free for complete step-by-step model solutions.`;
       canonical = `${SITE_URL}/sample-papers/${activePaper.classId}/${activePaper.id}/`;
     } else if (selectedClassId !== 'all') {
       const cfg = CLASS_PAPER_DEFAULTS[selectedClassId];
       if (cfg) {
         title = `${cfg.board} ${cfg.label} ${cfg.subject} Sample Papers (Free PDF) | Pi & Pixels`;
-        desc = `Practice authentic ${cfg.maxMarks}-mark ${cfg.board} ${cfg.label} ${cfg.subject} Sample Question Papers by Subhasis Sir (Pi & Pixels). Free printable question paper PDFs with step-by-step solutions inside the Student Portal.`;
+        desc = `Practice authentic ${cfg.maxMarks}-mark ${cfg.board} ${cfg.label} ${cfg.subject} Sample Question Papers by Subhasis Sir (Pi & Pixels). Free shareable question paper PDFs with step-by-step solutions inside the Student Portal.`;
         canonical = `${SITE_URL}/sample-papers/${selectedClassId}/`;
       }
     }
@@ -228,41 +227,27 @@ const SamplePapersShowcasePage = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleExportPdf = (paper) => {
+  // Generates a real .pdf File (Questions ONLY) and opens native OS Share Sheet / Share Options Modal
+  const handleSharePdf = async (paper) => {
+    if (!paper || sharingPdfId) return;
+    const cfg = CLASS_PAPER_DEFAULTS[paper.classId] || CLASS_PAPER_DEFAULTS['class-10'];
+    setSharingPdfId(paper.id);
+    try {
+      await shareBrandedQuestionPaperPdf(paper, {
+        classLabel: `${cfg.label} ${cfg.board}`,
+      });
+    } finally {
+      setSharingPdfId(null);
+    }
+  };
+
+  // Explicit Print View (only triggered when user clicks Print)
+  const handlePrintPdf = (paper) => {
+    if (!paper) return;
     const cfg = CLASS_PAPER_DEFAULTS[paper.classId] || CLASS_PAPER_DEFAULTS['class-10'];
     openBrandedQuestionPaperPdf(paper, {
       classLabel: `${cfg.label} ${cfg.board}`,
     });
-  };
-
-  const handleSharePaper = async (paper) => {
-    const cfg = CLASS_PAPER_DEFAULTS[paper.classId] || CLASS_PAPER_DEFAULTS['class-10'];
-    const paperUrl = `${SITE_URL}/sample-papers/${paper.classId}/${paper.id}/`;
-    const text = `${buildSamplePaperShareText(
-      paper,
-      `${cfg.label} (${cfg.board})`
-    )}\nDirect Paper Link: ${paperUrl}`;
-
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: `${paper.examTitle} — Free Sample Paper | Pi & Pixels`,
-          text,
-          url: paperUrl,
-        });
-        return;
-      }
-    } catch {
-      // Fallback to clipboard
-    }
-
-    try {
-      await navigator.clipboard.writeText(text);
-      setShareCopiedId(paper.id);
-      setTimeout(() => setShareCopiedId(null), 2200);
-    } catch {
-      alert(text);
-    }
   };
 
   const handleScrollToSection = (secId) => {
@@ -352,7 +337,7 @@ const SamplePapersShowcasePage = ({
                   : 'ICSE & ISC Computer Science Sample Question Papers'}
               </h1>
               <p className="text-sm sm:text-base text-blue-100/90 max-w-3xl leading-relaxed">
-                Curated by <strong>Subhasis Sir (Subhasis Das)</strong> in exact CISCE board exam sheet format (100 Marks for ICSE, 70 Marks for ISC). Read online or export print-friendly PDFs for free — sign in to the free <strong>Pi &amp; Pixels Student Portal</strong> anytime to unlock full step-by-step model solutions, Java programs &amp; VDTs.
+                Curated by <strong>Subhasis Sir (Subhasis Das)</strong> in exact CISCE board exam sheet format (100 Marks for ICSE, 70 Marks for ISC). Read online or share branded PDFs for free — sign in to the free <strong>Pi &amp; Pixels Student Portal</strong> anytime to unlock full step-by-step model solutions, Java programs &amp; VDTs.
               </p>
             </div>
 
@@ -455,27 +440,30 @@ const SamplePapersShowcasePage = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleExportPdf(activePaper)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition-colors"
+                    disabled={sharingPdfId === activePaper.id}
+                    onClick={() => handleSharePdf(activePaper)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-65 text-white text-xs font-extrabold shadow-xs transition-colors"
                   >
-                    <FileDown className="h-3.5 w-3.5" />
-                    Download Branded PDF (Free)
+                    {sharingPdfId === activePaper.id ? (
+                      <>
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        Preparing PDF...
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        Share PDF (No Solution)
+                      </>
+                    )}
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => handleSharePaper(activePaper)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold transition-colors"
+                    onClick={() => handlePrintPdf(activePaper)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-extrabold transition-colors"
                   >
-                    {shareCopiedId === activePaper.id ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="h-3.5 w-3.5" /> Share
-                      </>
-                    )}
+                    <Printer className="h-3.5 w-3.5 text-slate-700" />
+                    Print
                   </button>
 
                   <button
@@ -813,6 +801,8 @@ const SamplePapersShowcasePage = ({
                   const cfg =
                     CLASS_PAPER_DEFAULTS[paper.classId] || CLASS_PAPER_DEFAULTS['class-10'];
                   const counts = countPaperQuestions(paper);
+                  const isSharingThis = sharingPdfId === paper.id;
+
                   return (
                     <div
                       key={paper.id}
@@ -862,10 +852,21 @@ const SamplePapersShowcasePage = ({
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={() => handleExportPdf(paper)}
-                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                            disabled={Boolean(sharingPdfId)}
+                            onClick={() => handleSharePdf(paper)}
+                            className="py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-60 text-indigo-900 border border-indigo-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                           >
-                            <FileDown className="h-3.5 w-3.5 text-blue-700" /> Export PDF
+                            {isSharingThis ? (
+                              <>
+                                <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-700" />
+                                Preparing...
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="h-3.5 w-3.5 text-indigo-700" />
+                                Share PDF
+                              </>
+                            )}
                           </button>
                           <button
                             type="button"
@@ -889,7 +890,7 @@ const SamplePapersShowcasePage = ({
                   How to Practice with Pi &amp; Pixels Sample Question Papers
                 </h2>
                 <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                  Download any print-friendly PDF (without solutions), set a timer for 2 hours (ICSE) or 3 hours (ISC), write out Java programs with Variable Description Tables on paper, and then log in free to the <strong>Pi &amp; Pixels Student Portal</strong> to check every answer against Subhasis Sir&apos;s step-by-step model solutions.
+                  Share or download any print-friendly PDF (without solutions), set a timer for 2 hours (ICSE) or 3 hours (ISC), write out Java programs with Variable Description Tables on paper, and then log in free to the <strong>Pi &amp; Pixels Student Portal</strong> to check every answer against Subhasis Sir&apos;s step-by-step model solutions.
                 </p>
               </div>
               <div className="md:col-span-4 flex md:justify-end">
