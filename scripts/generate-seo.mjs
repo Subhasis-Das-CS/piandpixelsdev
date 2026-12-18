@@ -3,11 +3,20 @@ import path from 'node:path';
 import { createServer } from 'vite';
 
 const SITE_URL = 'https://piandpixels.in';
+const FIREBASE_PROJECT_ID = 'piandpixels-369a5';
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 const TODAY = new Date().toISOString().slice(0, 10);
 
+const SAMPLE_CLASS_META = [
+  { id: 'class-10', label: 'Class 10', board: 'ICSE', subject: 'Computer Applications', maxMarks: 100, timeAllowed: 'Two hours' },
+  { id: 'class-12', label: 'Class 12', board: 'ISC', subject: 'Computer Science (Paper 1 Theory)', maxMarks: 70, timeAllowed: 'Three hours' },
+  { id: 'class-9', label: 'Class 9', board: 'ICSE', subject: 'Computer Applications', maxMarks: 100, timeAllowed: 'Two hours' },
+  { id: 'class-11', label: 'Class 11', board: 'ISC', subject: 'Computer Science (Paper 1 Theory)', maxMarks: 70, timeAllowed: 'Three hours' },
+  { id: 'class-8', label: 'Class 8', board: 'ICSE', subject: 'Computer Studies', maxMarks: 80, timeAllowed: 'Two hours' },
+];
+
 const escapeHtml = (str = '') =>
-  String(str)
+  String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -34,6 +43,92 @@ const getCodeTitle = (block) => {
   return block.codeTitle || 'Code Example';
 };
 
+// Decodes Firestore REST API field values into plain JS values
+const decodeFirestoreValue = (val) => {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('arrayValue' in val) {
+    return (val.arrayValue.values || []).map(decodeFirestoreValue);
+  }
+  if ('mapValue' in val) {
+    const out = {};
+    const fields = val.mapValue.fields || {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out;
+  }
+  return null;
+};
+
+// Fetches all publicly readable published Sample Papers from Firestore REST API
+const fetchPublicSamplePapersFromFirestore = async () => {
+  const endpoint = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents:runQuery`;
+  const payload = {
+    structuredQuery: {
+      from: [{ collectionId: 'pyq_papers' }],
+      where: {
+        compositeFilter: {
+          op: 'AND',
+          filters: [
+            {
+              fieldFilter: {
+                field: { fieldPath: 'paperKind' },
+                op: 'EQUAL',
+                value: { stringValue: 'sample' },
+              },
+            },
+            {
+              fieldFilter: {
+                field: { fieldPath: 'published' },
+                op: 'EQUAL',
+                value: { booleanValue: true },
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      console.warn(
+        `⚠️ Could not fetch cloud sample papers (HTTP ${res.status}). Make sure Firestore rules allow public read for published sample papers.`
+      );
+      return [];
+    }
+
+    const rows = await res.json();
+    const docs = [];
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row?.document?.fields) continue;
+      const docName = row.document.name || '';
+      const docId = docName.split('/').pop() || '';
+      const decoded = {};
+      for (const [k, v] of Object.entries(row.document.fields)) {
+        decoded[k] = decodeFirestoreValue(v);
+      }
+      docs.push({ _docId: docId, ...decoded });
+    }
+    return docs;
+  } catch (err) {
+    console.warn(`⚠️ Skipped cloud sample paper fetch during SEO build: ${err.message}`);
+    return [];
+  }
+};
+
 // Injects crawlable SEO HTML into <noscript id="seo-fallback"> (never inside #root,
 // so visitors always see the branded Pi Boot Loader instead of unstyled fallback text).
 const injectSeoNoscript = (html, seoBodyHtml) => {
@@ -47,7 +142,7 @@ const injectSeoNoscript = (html, seoBodyHtml) => {
   return html.replace(/<\/body>/i, () => `    ${noscriptTag}\n  </body>`);
 };
 
-// Render semantic, crawlable HTML for non-JS crawlers
+// Render semantic, crawlable HTML for Study Hub subtopics
 const renderSubtopicHtml = (cls, topic, subtopic, canonicalUrl) => {
   const h1 = subtopic.seo?.h1 || `${subtopic.title} — ${cls.board} ${cls.label} Computer Science`;
   const introDesc =
@@ -180,12 +275,206 @@ const renderNotesHubHtml = (syllabus) => {
   `.trim();
 };
 
-const renderHomeFallbackHtml = (syllabus) => {
+// Render semantic, crawlable HTML for Sample Papers Hub, Class Hubs, and Individual Papers (NO SOLUTIONS)
+const renderTableFallbackHtml = (table) => {
+  if (!table?.headers?.length && !table?.rows?.length) return '';
+  const thead = table.headers?.length
+    ? `<thead><tr>${table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`
+    : '';
+  const tbody = table.rows?.length
+    ? `<tbody>${table.rows
+        .map(
+          (r) =>
+            `<tr>${(Array.isArray(r) ? r : [r]).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
+        )
+        .join('')}</tbody>`
+    : '';
+  return `<table>${thead}${tbody}</table>`;
+};
+
+const renderSamplePapersHubHtml = (papersByClass) => {
+  const classSections = SAMPLE_CLASS_META.map((cls) => {
+    const list = papersByClass[cls.id] || [];
+    const items = list.length
+      ? `<ul>${list
+          .map(
+            (p) =>
+              `<li><a href="/sample-papers/${cls.id}/${p.id}/">${escapeHtml(
+                p.examTitle || p.shortLabel
+              )} — ${escapeHtml(p.subject)} (${escapeHtml(p.maxMarks)} Marks)</a></li>`
+          )
+          .join('')}</ul>`
+      : `<p>Sample question papers for ${escapeHtml(cls.board)} ${escapeHtml(cls.label)} are being added soon.</p>`;
+
+    return `<section><h2><a href="/sample-papers/${cls.id}/">${escapeHtml(cls.board)} ${escapeHtml(cls.label)} ${escapeHtml(cls.subject)} Sample Papers</a></h2>${items}</section>`;
+  }).join('\n');
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> &rsaquo; <span>Sample Papers</span></nav>
+      <h1>Free ICSE &amp; ISC Computer Science Sample Question Papers (Classes 8–12) — Pi &amp; Pixels</h1>
+      <p>Download free print-friendly CISCE pattern Computer Applications and Computer Science Sample Question Papers curated by Subhasis Sir (Subhasis Das). Sign in free on the Pi &amp; Pixels Student Portal to unlock complete step-by-step model solutions, Java programs, and Variable Description Tables (VDT).</p>
+      ${classSections}
+      <p><a href="/#/portal/sample-papers">Sign in free on Pi &amp; Pixels Student Portal for complete solutions</a></p>
+    </main>
+  `.trim();
+};
+
+const renderSampleClassIndexHtml = (clsMeta, papers) => {
+  const listHtml = papers.length
+    ? `<ul>${papers
+        .map(
+          (p) =>
+            `<li><a href="/sample-papers/${clsMeta.id}/${p.id}/">${escapeHtml(
+              p.examTitle || p.shortLabel
+            )} (${escapeHtml(p.paperCode || '')} • ${escapeHtml(p.maxMarks)} Marks, ${escapeHtml(
+              p.timeAllowed
+            )})</a></li>`
+        )
+        .join('')}</ul>`
+    : `<p>New ${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)} sample question papers will be published here shortly.</p>`;
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb">
+        <a href="/">Home</a> &rsaquo;
+        <a href="/sample-papers/">Sample Papers</a> &rsaquo;
+        <span>${escapeHtml(clsMeta.label)} (${escapeHtml(clsMeta.board)})</span>
+      </nav>
+      <h1>${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)} ${escapeHtml(clsMeta.subject)} Sample Question Papers (Free PDF)</h1>
+      <p>Practice authentic ${escapeHtml(clsMeta.maxMarks)}-mark, ${escapeHtml(clsMeta.timeAllowed)} ${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)} Computer Sample Question Papers by Subhasis Sir at Pi &amp; Pixels. Export ink-friendly Question Paper PDFs free and sign in to view step-by-step solutions.</p>
+      ${listHtml}
+      <p><a href="/notes/${clsMeta.id}/">Browse ${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)} Study Notes</a></p>
+    </main>
+  `.trim();
+};
+
+const renderSamplePaperHtml = (paper, clsMeta, siblingPapers, canonicalUrl) => {
+  const sectionsHtml = (paper.sections || [])
+    .map((sec) => {
+      const questionsHtml = (sec.questions || [])
+        .map((q) => {
+          const subHtml = (q.subQuestions || [])
+            .map((sq) => {
+              const opts = sq.options?.length
+                ? `<ol type="a">${sq.options.map((o) => `<li>${escapeHtml(o)}</li>`).join('')}</ol>`
+                : '';
+              return `
+                <li>
+                  <p><strong>${escapeHtml(sq.label)}</strong> ${escapeHtml(sq.prompt)}${
+                    sq.marks !== null && sq.marks !== undefined ? ` [${escapeHtml(sq.marks)}]` : ''
+                  }</p>
+                  ${sq.code ? `<pre><code>${escapeHtml(sq.code)}</code></pre>` : ''}
+                  ${renderTableFallbackHtml(sq.table)}
+                  ${opts}
+                </li>
+              `.trim();
+            })
+            .join('\n');
+
+          // Solutions and correctOptionIndex are intentionally omitted so answers remain login-gated
+          return `
+            <article>
+              <h3>${escapeHtml(q.heading)}${
+                q.marks !== null && q.marks !== undefined ? ` [${escapeHtml(q.marks)} Marks]` : ''
+              }</h3>
+              ${q.instruction ? `<p><em>${escapeHtml(q.instruction)}</em></p>` : ''}
+              ${q.prompt ? `<p>${escapeHtml(q.prompt)}</p>` : ''}
+              ${q.code ? `<pre><code>${escapeHtml(q.code)}</code></pre>` : ''}
+              ${renderTableFallbackHtml(q.table)}
+              ${subHtml ? `<ul style="list-style:none;padding-left:0;">${subHtml}</ul>` : ''}
+            </article>
+          `.trim();
+        })
+        .join('\n');
+
+      return `
+        <section>
+          <h2>${escapeHtml(sec.title)} ${escapeHtml(sec.marksLabel || '')}</h2>
+          ${sec.subtitle ? `<p><em>${escapeHtml(sec.subtitle)}</em></p>` : ''}
+          ${sec.note ? `<p>${escapeHtml(sec.note)}</p>` : ''}
+          ${questionsHtml}
+        </section>
+      `.trim();
+    })
+    .join('\n');
+
+  const moreLinks = (siblingPapers || [])
+    .filter((p) => p.id !== paper.id)
+    .map(
+      (p) =>
+        `<li><a href="/sample-papers/${clsMeta.id}/${p.id}/">${escapeHtml(
+          p.examTitle || p.shortLabel
+        )}</a></li>`
+    )
+    .join('');
+
+  return `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav aria-label="Breadcrumb">
+        <a href="/">Home</a> &rsaquo;
+        <a href="/sample-papers/">Sample Papers</a> &rsaquo;
+        <a href="/sample-papers/${clsMeta.id}/">${escapeHtml(clsMeta.label)} (${escapeHtml(clsMeta.board)})</a> &rsaquo;
+        <span>${escapeHtml(paper.shortLabel || paper.examTitle)}</span>
+      </nav>
+      <article>
+        <h1>${escapeHtml(paper.examTitle)} — ${escapeHtml(paper.subject)} (${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)})</h1>
+        <p><strong>Paper Code:</strong> ${escapeHtml(paper.paperCode || '')} | <strong>Maximum Marks:</strong> ${escapeHtml(paper.maxMarks)} | <strong>Time Allowed:</strong> ${escapeHtml(paper.timeAllowed)}</p>
+        ${sectionsHtml}
+      </article>
+      <aside>
+        <h2>Free Step-by-Step Model Solutions &amp; Java Programs</h2>
+        <p>All sample papers and solutions are 100% free of cost. Sign in free on the <a href="/#/portal/sample-papers">Pi &amp; Pixels Student Portal</a> to reveal complete answers, Java programs, and Variable Description Tables (VDT).</p>
+      </aside>
+      ${moreLinks ? `<aside><h2>More ${escapeHtml(clsMeta.board)} ${escapeHtml(clsMeta.label)} Sample Papers</h2><ul>${moreLinks}</ul></aside>` : ''}
+      <p><a href="${canonicalUrl}">Canonical link</a></p>
+    </main>
+  `.trim();
+};
+
+const renderPyqsShowcaseFallbackHtml = () =>
+  `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav><a href="/">Home</a> &rsaquo; <span>Board PYQ Papers</span></nav>
+      <h1>ICSE Class 10 &amp; ISC Class 12 Computer Board PYQ Papers (2023–2026) — Pi &amp; Pixels</h1>
+      <p>Verified CISCE ICSE Class 10 Computer Applications (100 Marks) and ISC Class 12 Computer Science (70 Marks) Board Question Papers with step-by-step hidden solutions, Java programs, K-Maps, and Variable Description Tables curated by Subhasis Sir (Subhasis Das).</p>
+      <nav>
+        <a href="/#/portal/pyq-papers">Sign In Free to Open Board PYQ Papers</a> |
+        <a href="/sample-papers/">Free Sample Question Papers</a> |
+        <a href="/notes/">Study Notes Hub</a>
+      </nav>
+    </main>
+  `.trim();
+
+const renderLogicLabShowcaseFallbackHtml = () =>
+  `
+    <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
+      <nav><a href="/">Home</a> &rsaquo; <span>Logic Gate Lab</span></nav>
+      <h1>Pi &amp; Pixels Logic Gate Lab — Interactive Boolean Circuit Simulator &amp; K-Map Minimizer</h1>
+      <p>Build and simulate digital logic circuits online with AND, OR, NOT, NAND, NOR, XOR, and XNOR gates (2–4 inputs). Auto-generate circuits from Boolean expressions, minimize to SOP/POS, verify Truth Tables, and export A4 PDF lab reports for ISC Class 11 &amp; 12 Computer Science.</p>
+      <nav>
+        <a href="/#/portal/logic-lab">Sign In Free to Launch Logic Gate Lab</a> |
+        <a href="/notes/class-12/">ISC Class 12 Boolean Algebra &amp; K-Map Notes</a>
+      </nav>
+    </main>
+  `.trim();
+
+const renderHomeFallbackHtml = (syllabus, allSamplePapers) => {
   const classLinks = syllabus
     .filter((c) => c.topics?.length > 0)
     .map(
       (cls) =>
         `<li><a href="/notes/${cls.id}/">${escapeHtml(cls.board)} ${escapeHtml(cls.label)} Computer Science Notes</a></li>`
+    )
+    .join('');
+
+  const sampleLinks = allSamplePapers
+    .slice(0, 12)
+    .map(
+      (p) =>
+        `<li><a href="/sample-papers/${p.classId}/${p.id}/">${escapeHtml(
+          p.examTitle || p.shortLabel
+        )} (${escapeHtml(p.board)} ${escapeHtml(p.maxMarks)} Marks)</a></li>`
     )
     .join('');
 
@@ -195,13 +484,21 @@ const renderHomeFallbackHtml = (syllabus) => {
       <p>Pi &amp; Pixels is an Academy of Computer Science in Shyamnagar, West Bengal guided by Subhasis Das (Subhasis Sir). Structured courses for ICSE &amp; ISC (Classes VI–XII), CBSE (Classes IX–XII), B.Tech, BCA, MCA, B.Sc CS, Artificial Intelligence, and Data Science.</p>
       <p>Proven ICSE Computer Applications excellence with multiple 100/100 scores and 91+ batch averages (91.08 in 2026, 92.26 in 2025).</p>
       <section>
-        <h2>Free Study Hub &amp; Resources</h2>
+        <h2>Free Study Hub, Sample Papers &amp; Tools</h2>
         <ul>
           <li><a href="/notes/">ICSE &amp; ISC Computer Science Study Hub (Classes 8–12)</a></li>
+          <li><a href="/sample-papers/">Free ICSE &amp; ISC Sample Question Papers (Classes 8–12)</a></li>
+          <li><a href="/pyqs/">ICSE Class 10 &amp; ISC Class 12 Board PYQ Papers (2023–2026)</a></li>
+          <li><a href="/logic-lab/">Interactive Logic Gate Lab &amp; Boolean Circuit Simulator</a></li>
           ${classLinks}
           <li><a href="/school.html">School Batch Admissions &amp; Inquiry</a></li>
         </ul>
       </section>
+      ${
+        sampleLinks
+          ? `<section><h2>Featured Free Sample Papers</h2><ul>${sampleLinks}</ul></section>`
+          : ''
+      }
     </main>
   `.trim();
 };
@@ -211,10 +508,11 @@ const renderSchoolFallbackHtml = () =>
     <main style="max-width:900px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6;">
       <h1>ICSE, ISC &amp; CBSE Computer Science Admissions — Subhasis Sir (Pi &amp; Pixels)</h1>
       <p>Admissions open for upcoming ICSE, ISC, and CBSE Computer Science batches guided by Subhasis Das (Subhasis Sir) at Pi &amp; Pixels, Shyamnagar, West Bengal.</p>
-      <p>Includes chapter-wise study notes, Java &amp; Python dry-run mastery, interactive MCQ practice, and timed digital tests.</p>
+      <p>Includes chapter-wise study notes, free sample question papers, Java &amp; Python dry-run mastery, interactive MCQ practice, and timed digital tests.</p>
       <nav>
         <a href="/">Pi &amp; Pixels Home</a> |
-        <a href="/notes/">Free ICSE &amp; ISC Study Notes</a>
+        <a href="/notes/">Free ICSE &amp; ISC Study Notes</a> |
+        <a href="/sample-papers/">Free Sample Papers</a>
       </nav>
     </main>
   `.trim();
@@ -223,7 +521,7 @@ const injectSeoIntoTemplate = (
   template,
   { title, description, keywords, canonicalUrl, ogType = 'article', jsonLd, bodyHtml }
 ) => {
-  // Normalize any relative ./assets/ paths so nested /notes/.../ folders always resolve cleanly
+  // Normalize any relative ./assets/ paths so nested folders always resolve cleanly
   let html = template
     .replace(/(src|href)="\.\/assets\//g, '$1="/assets/')
     .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(title)}</title>`);
@@ -268,7 +566,7 @@ async function run() {
   const templatePath = path.join(DIST_DIR, 'index.html');
   const template = await fs.readFile(templatePath, 'utf8');
 
-  // Load src/data/syllabusData.js using Vite's resolver (handles extensionless imports cleanly)
+  // Load syllabus & paper helpers using Vite's resolver (handles extensionless imports cleanly)
   const vite = await createServer({
     server: { middlewareMode: true },
     appType: 'custom',
@@ -276,16 +574,47 @@ async function run() {
   });
 
   let SYLLABUS = [];
+  let STATIC_PYQ_PAPERS = [];
+  let mergeStaticAndCloudPyqPapers = null;
+
   try {
-    const mod = await vite.ssrLoadModule('/src/data/syllabusData.js');
-    SYLLABUS = mod.SYLLABUS || [];
+    const syllabusMod = await vite.ssrLoadModule('/src/data/syllabusData.js');
+    SYLLABUS = syllabusMod.SYLLABUS || [];
+
+    try {
+      const pyqDataMod = await vite.ssrLoadModule('/src/data/pyqPapersData.js');
+      STATIC_PYQ_PAPERS = pyqDataMod.STATIC_PYQ_PAPERS || [];
+    } catch {
+      STATIC_PYQ_PAPERS = [];
+    }
+
+    const pyqSyncMod = await vite.ssrLoadModule('/src/utils/pyqPaperSync.js');
+    mergeStaticAndCloudPyqPapers = pyqSyncMod.mergeStaticAndCloudPyqPapers;
   } finally {
     await vite.close();
+  }
+
+  // Fetch published cloud Sample Papers so static HTML & sitemap stay synced with Admin uploads
+  const cloudSampleDocs = await fetchPublicSamplePapersFromFirestore();
+  const samplePapersByClass = {};
+  const allSamplePapers = [];
+
+  for (const cls of SAMPLE_CLASS_META) {
+    const merged = mergeStaticAndCloudPyqPapers
+      ? mergeStaticAndCloudPyqPapers(STATIC_PYQ_PAPERS, cloudSampleDocs, cls.id, {
+          paperKind: 'sample',
+        })
+      : [];
+    samplePapersByClass[cls.id] = merged;
+    allSamplePapers.push(...merged);
   }
 
   const sitemapUrls = [
     { loc: `${SITE_URL}/`, priority: '1.0', changefreq: 'weekly' },
     { loc: `${SITE_URL}/notes/`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${SITE_URL}/sample-papers/`, priority: '0.95', changefreq: 'weekly' },
+    { loc: `${SITE_URL}/pyqs/`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${SITE_URL}/logic-lab/`, priority: '0.85', changefreq: 'monthly' },
   ];
 
   // Include standalone public landing page (school.html) and inject crawlable <noscript> fallback HTML
@@ -299,6 +628,8 @@ async function run() {
   } catch {
     // school.html not present in dist/
   }
+
+  let generatedCount = 0;
 
   // 1. Generate /notes/index.html
   const hubCanonical = `${SITE_URL}/notes/`;
@@ -327,8 +658,7 @@ async function run() {
     bodyHtml: renderNotesHubHtml(SYLLABUS),
   });
   await writePage('notes', hubHtml);
-
-  let generatedCount = 1;
+  generatedCount++;
 
   // 2. Generate /notes/<classId>/index.html and /notes/<classId>/<subtopicSlug>/index.html
   for (const cls of SYLLABUS) {
@@ -436,11 +766,208 @@ async function run() {
     }
   }
 
-  // 3. Inject crawlable semantic fallback HTML into <noscript id="seo-fallback"> in dist/index.html
-  const updatedHomeHtml = injectSeoNoscript(template, renderHomeFallbackHtml(SYLLABUS));
+  // 3. Generate /sample-papers/ Hub, Class Hubs, and Individual Sample Paper Static SEO Pages
+  const sampleHubCanonical = `${SITE_URL}/sample-papers/`;
+  const sampleHubHtml = injectSeoIntoTemplate(template, {
+    title: 'Free ICSE & ISC Computer Science Sample Papers (Classes 8–12) | Pi & Pixels',
+    description:
+      'Download free ICSE Class 8, 9, 10 Computer Applications and ISC Class 11, 12 Computer Science Sample Question Papers in authentic CISCE exam format by Subhasis Sir (Pi & Pixels).',
+    keywords: [
+      'ICSE Class 10 Computer Applications sample paper PDF',
+      'ISC Class 12 Computer Science sample paper PDF',
+      'ICSE Class 9 Computer sample paper',
+      'ISC Class 11 Computer Science sample paper',
+      'Free ICSE Computer mock paper',
+      'Subhasis Sir Pi & Pixels',
+    ],
+    canonicalUrl: sampleHubCanonical,
+    ogType: 'website',
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Pi & Pixels Free ICSE & ISC Computer Sample Question Papers',
+        description:
+          'Free CISCE pattern Computer Applications and Computer Science Sample Question Papers for Classes 8–12 by Subhasis Sir.',
+        url: sampleHubCanonical,
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: 'Sample Papers', item: sampleHubCanonical },
+        ],
+      },
+    ],
+    bodyHtml: renderSamplePapersHubHtml(samplePapersByClass),
+  });
+  await writePage('sample-papers', sampleHubHtml);
+  generatedCount++;
+
+  for (const clsMeta of SAMPLE_CLASS_META) {
+    const papers = samplePapersByClass[clsMeta.id] || [];
+    const clsCanonical = `${SITE_URL}/sample-papers/${clsMeta.id}/`;
+    const clsDesc = `Free ${clsMeta.maxMarks}-mark ${clsMeta.board} ${clsMeta.label} ${clsMeta.subject} Sample Question Papers by Subhasis Sir (Pi & Pixels). Export printable Question Paper PDFs free and sign in to unlock model solutions.`;
+
+    const clsHtml = injectSeoIntoTemplate(template, {
+      title: `${clsMeta.board} ${clsMeta.label} ${clsMeta.subject} Sample Papers (Free PDF) | Pi & Pixels`,
+      description: clsDesc,
+      keywords: [
+        `${clsMeta.board} ${clsMeta.label} ${clsMeta.subject} sample paper`,
+        `${clsMeta.board} ${clsMeta.label} Computer sample paper PDF`,
+        `${clsMeta.board} ${clsMeta.label} mock paper free`,
+        'Subhasis Sir',
+        'Pi & Pixels',
+      ],
+      canonicalUrl: clsCanonical,
+      ogType: 'website',
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `${clsMeta.board} ${clsMeta.label} ${clsMeta.subject} Sample Papers`,
+          description: clsDesc,
+          url: clsCanonical,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: 'Sample Papers', item: sampleHubCanonical },
+            { '@type': 'ListItem', position: 3, name: `${clsMeta.label} (${clsMeta.board})`, item: clsCanonical },
+          ],
+        },
+      ],
+      bodyHtml: renderSampleClassIndexHtml(clsMeta, papers),
+    });
+
+    await writePage(path.join('sample-papers', clsMeta.id), clsHtml);
+    sitemapUrls.push({ loc: clsCanonical, priority: '0.9', changefreq: 'weekly' });
+    generatedCount++;
+
+    for (const paper of papers) {
+      const paperCanonical = `${SITE_URL}/sample-papers/${clsMeta.id}/${paper.id}/`;
+      const paperTitle = `${paper.examTitle || paper.shortLabel} (${clsMeta.board} ${clsMeta.label}) — Free PDF | Pi & Pixels`;
+      const paperDesc = `Free ${clsMeta.board} ${clsMeta.label} ${paper.subject} Sample Question Paper (${paper.maxMarks} Marks, ${paper.timeAllowed}) by Subhasis Sir at Pi & Pixels. Export printable PDF and sign in free for step-by-step solutions.`;
+
+      const paperJsonLd = [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'LearningResource',
+          name: paper.examTitle || paper.shortLabel,
+          description: paperDesc,
+          url: paperCanonical,
+          educationalLevel: `${clsMeta.board} ${clsMeta.label}`,
+          learningResourceType: 'Practice Exam / Sample Question Paper',
+          isAccessibleForFree: true,
+          author: {
+            '@type': 'Person',
+            name: 'Subhasis Das',
+            alternateName: 'Subhasis Sir',
+          },
+          publisher: {
+            '@type': 'EducationalOrganization',
+            name: 'Pi & Pixels',
+            url: SITE_URL,
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: 'Sample Papers', item: sampleHubCanonical },
+            { '@type': 'ListItem', position: 3, name: `${clsMeta.label} (${clsMeta.board})`, item: clsCanonical },
+            { '@type': 'ListItem', position: 4, name: paper.shortLabel || paper.examTitle, item: paperCanonical },
+          ],
+        },
+      ];
+
+      const paperHtml = injectSeoIntoTemplate(template, {
+        title: paperTitle,
+        description: paperDesc,
+        keywords: [
+          `${clsMeta.board} ${clsMeta.label} ${paper.shortLabel || 'Sample Paper'}`,
+          `${clsMeta.board} ${clsMeta.label} ${paper.subject} sample paper PDF`,
+          paper.paperCode || '',
+          'Subhasis Sir',
+          'Pi & Pixels',
+        ].filter(Boolean),
+        canonicalUrl: paperCanonical,
+        ogType: 'article',
+        jsonLd: paperJsonLd,
+        bodyHtml: renderSamplePaperHtml(paper, clsMeta, papers, paperCanonical),
+      });
+
+      await writePage(path.join('sample-papers', clsMeta.id, paper.id), paperHtml);
+      sitemapUrls.push({ loc: paperCanonical, priority: '0.85', changefreq: 'monthly' });
+      generatedCount++;
+    }
+  }
+
+  // 4. Generate static showcase pages for /pyqs/ and /logic-lab/ (prevents 404s on refresh + boosts SEO)
+  const pyqsCanonical = `${SITE_URL}/pyqs/`;
+  const pyqsHtml = injectSeoIntoTemplate(template, {
+    title: 'ICSE Class 10 & ISC Class 12 Computer Board PYQ Papers (2023–2026) | Pi & Pixels',
+    description:
+      'Verified ICSE Class 10 Computer Applications and ISC Class 12 Computer Science Board Question Papers (2023–2026) with step-by-step solutions by Subhasis Sir at Pi & Pixels.',
+    keywords: [
+      'ICSE Class 10 Computer Applications PYQ',
+      'ISC Class 12 Computer Science PYQ',
+      'ICSE 2025 2026 Computer question paper',
+      'ISC 2025 2026 Computer Science paper',
+      'Pi & Pixels',
+    ],
+    canonicalUrl: pyqsCanonical,
+    ogType: 'website',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'ICSE & ISC Computer Science Board PYQ Papers (2023–2026)',
+      url: pyqsCanonical,
+    },
+    bodyHtml: renderPyqsShowcaseFallbackHtml(),
+  });
+  await writePage('pyqs', pyqsHtml);
+  generatedCount++;
+
+  const logicLabCanonical = `${SITE_URL}/logic-lab/`;
+  const logicLabHtml = injectSeoIntoTemplate(template, {
+    title: 'Logic Gate Lab — Free Boolean Circuit Simulator & K-Map Minimizer | Pi & Pixels',
+    description:
+      'Interactive Logic Gate Simulator for ISC Class 11 & 12 Computer Science: build circuits with 7 IEEE gates, auto-generate from Boolean expressions, minimize SOP/POS, and export PDF lab reports.',
+    keywords: [
+      'Logic Gate Simulator online',
+      'ISC Class 12 Boolean Algebra circuit simulator',
+      'SOP POS minimizer truth table',
+      'Pi & Pixels Logic Gate Lab',
+    ],
+    canonicalUrl: logicLabCanonical,
+    ogType: 'website',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Pi & Pixels Logic Gate Lab',
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web',
+      isAccessibleForFree: true,
+      url: logicLabCanonical,
+    },
+    bodyHtml: renderLogicLabShowcaseFallbackHtml(),
+  });
+  await writePage('logic-lab', logicLabHtml);
+  generatedCount++;
+
+  // 5. Inject crawlable semantic fallback HTML into <noscript id="seo-fallback"> in dist/index.html
+  const updatedHomeHtml = injectSeoNoscript(
+    template,
+    renderHomeFallbackHtml(SYLLABUS, allSamplePapers)
+  );
   await fs.writeFile(templatePath, updatedHomeHtml, 'utf8');
 
-  // 4. Write dist/sitemap.xml
+  // 6. Write dist/sitemap.xml
   const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemapUrls
@@ -457,7 +984,9 @@ ${sitemapUrls
 `;
 
   await fs.writeFile(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
-  console.log(`✅ SEO build complete: generated ${generatedCount} static HTML pages + homepage/school <noscript> fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`);
+  console.log(
+    `✅ SEO build complete: generated ${generatedCount} static HTML pages (${allSamplePapers.length} sample papers synced) + homepage/school <noscript> fallbacks + sitemap.xml (${sitemapUrls.length} URLs).`
+  );
 }
 
 run().catch((err) => {
