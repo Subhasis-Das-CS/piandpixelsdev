@@ -7,7 +7,12 @@ import {
   PYQ_YEARS,
   CLASS_PAPER_DEFAULTS,
   isBoardPyqClass,
+  resolvePaperKind,
 } from '../../utils/pyqPaperSync';
+import {
+  openBrandedQuestionPaperPdf,
+  buildSamplePaperShareText,
+} from '../../utils/samplePaperPdfExporter';
 import {
   FileText,
   Eye,
@@ -15,6 +20,8 @@ import {
   Copy,
   Check,
   Printer,
+  Share2,
+  FileDown,
   Clock,
   Award,
   CheckCircle2,
@@ -24,17 +31,22 @@ import {
 
 const PortalPyqPapers = ({
   classId = 'class-10',
+  mode = null, // 'pyq' | 'sample' (auto-detected if omitted)
   papers = [],
   isAdmin = false,
   onOpenAdminUpload = null,
 }) => {
-  const isPyqMode = isBoardPyqClass(classId);
+  const effectiveMode = mode || (isBoardPyqClass(classId) ? 'pyq' : 'sample');
+  const isPyqMode = effectiveMode === 'pyq';
   const classInfo = CLASS_PAPER_DEFAULTS[classId] || CLASS_PAPER_DEFAULTS['class-10'];
   const boardName = classInfo.board;
 
   const classPapers = useMemo(
-    () => papers.filter((p) => p && p.classId === classId),
-    [papers, classId]
+    () =>
+      papers.filter(
+        (p) => p && p.classId === classId && resolvePaperKind(p) === effectiveMode
+      ),
+    [papers, classId, effectiveMode]
   );
 
   // PYQ Mode: map papers by Year (2023–2026)
@@ -56,8 +68,9 @@ const PortalPyqPapers = ({
 
   const [revealedSolutions, setRevealedSolutions] = useState({});
   const [copiedKey, setCopiedKey] = useState(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
-  // Reset active selection cleanly when switching classes (e.g., Admin Preview switcher)
+  // Reset active selection cleanly when switching classes or between PYQ and Sample Papers
   useEffect(() => {
     if (isPyqMode) {
       const nextYr = PYQ_YEARS.find((y) => papersByYear.has(y)) || PYQ_YEARS[0];
@@ -70,7 +83,7 @@ const PortalPyqPapers = ({
       );
     }
     setRevealedSolutions({});
-  }, [classId, isPyqMode, papersByYear, classPapers]);
+  }, [classId, effectiveMode, isPyqMode, papersByYear, classPapers]);
 
   const activePaper = isPyqMode
     ? papersByYear.get(selectedYear) || null
@@ -118,6 +131,39 @@ const PortalPyqPapers = ({
     navigator.clipboard.writeText(code);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 1600);
+  };
+
+  const handleExportShareablePdf = () => {
+    if (!activePaper) return;
+    openBrandedQuestionPaperPdf(activePaper, {
+      classLabel: `${classInfo.label} ${boardName}`,
+    });
+  };
+
+  const handleShareInvite = async () => {
+    if (!activePaper) return;
+    const text = buildSamplePaperShareText(
+      activePaper,
+      `${classInfo.label} (${boardName})`
+    );
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${activePaper.examTitle} — Free Sample Paper | Pi & Pixels`,
+          text,
+        });
+        return;
+      }
+    } catch {
+      // User dismissed share sheet or native share unavailable; fall back to clipboard
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      alert(text);
+    }
   };
 
   const handleScrollToSection = (secId) => {
@@ -265,6 +311,11 @@ const PortalPyqPapers = ({
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-extrabold">
                   {classInfo.label} • {activePaper?.maxMarks || classInfo.maxMarks} Marks
                 </span>
+                {!isPyqMode && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold">
+                    100% Free
+                  </span>
+                )}
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 {activePaper?.subject || classInfo.subject} • Presented in authentic {boardName} exam sheet format. All solutions stay hidden until you click <strong>Show Solution</strong>.
@@ -284,7 +335,7 @@ const PortalPyqPapers = ({
           )}
         </div>
 
-        {/* Switcher Row: Year Tabs (Class 10/12) OR Sample Paper Tabs (Class 8/9/11) */}
+        {/* Switcher Row: Year Tabs (PYQ Mode) OR Sample Paper Tabs (Sample Mode) */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
           <div className="flex flex-wrap items-center gap-2">
             {isPyqMode ? (
@@ -387,14 +438,45 @@ const PortalPyqPapers = ({
                 )}
               </button>
 
+              {!isPyqMode && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleExportShareablePdf}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition-colors"
+                    title="Export branded Pi & Pixels Question Paper PDF without solutions to share with friends"
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Share PDF (No Solutions)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleShareInvite}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold transition-colors"
+                    title="Share Pi & Pixels free sample paper link"
+                  >
+                    {shareCopied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied Link
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" /> Share
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
                 onClick={() => window.print()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-extrabold transition-colors"
-                title="Print or Save Question Paper as PDF"
+                title="Print current view"
               >
                 <Printer className="h-3.5 w-3.5 text-blue-700" />
-                Print / PDF
+                Print
               </button>
             </div>
           )}
@@ -586,7 +668,11 @@ const PortalPyqPapers = ({
                           </div>
                         )}
 
-                        {q.diagram && <DiagramBlock diagram={q.diagram} />}
+                        {q.diagram && (
+                          <div data-paper-diagram={`${activePaper.id}:${q.id}`}>
+                            <DiagramBlock diagram={q.diagram} />
+                          </div>
+                        )}
                         {q.kmap && <KMapBlock kmap={q.kmap} />}
 
                         {/* Sub-Questions List */}
@@ -648,7 +734,10 @@ const PortalPyqPapers = ({
                                   )}
 
                                   {sq.diagram && (
-                                    <div className="ml-6 sm:ml-8">
+                                    <div
+                                      className="ml-6 sm:ml-8"
+                                      data-paper-diagram={`${activePaper.id}:${sq.id}`}
+                                    >
                                       <DiagramBlock diagram={sq.diagram} />
                                     </div>
                                   )}

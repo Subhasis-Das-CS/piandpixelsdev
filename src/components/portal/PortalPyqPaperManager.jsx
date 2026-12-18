@@ -13,6 +13,7 @@ import {
   SAMPLE_PAPER_CLASSES,
   CLASS_PAPER_DEFAULTS,
   isBoardPyqClass,
+  resolvePaperKind,
   parsePyqPaperJson,
   countPaperQuestions,
   sanitizeForFirestore,
@@ -21,6 +22,7 @@ import {
   SAMPLE_ISC_PAPER_JSON,
   getSamplePaperTemplate,
 } from '../../utils/pyqPaperSync';
+import { openBrandedQuestionPaperPdf } from '../../utils/samplePaperPdfExporter';
 import { STATIC_PYQ_PAPERS } from '../../data/pyqPapersData';
 import {
   Upload,
@@ -33,6 +35,7 @@ import {
   Eye,
   EyeOff,
   Download,
+  FileDown,
   Edit3,
   Database,
   RefreshCw,
@@ -40,11 +43,11 @@ import {
 } from 'lucide-react';
 
 const ALL_CLASS_OPTIONS = [
-  { id: 'class-8', label: 'Class 8 (ICSE Sample Papers)' },
-  { id: 'class-9', label: 'Class 9 (ICSE Sample Papers)' },
-  { id: 'class-10', label: 'Class 10 (ICSE Board PYQs)' },
-  { id: 'class-11', label: 'Class 11 (ISC Sample Papers)' },
-  { id: 'class-12', label: 'Class 12 (ISC Board PYQs)' },
+  { id: 'class-8', label: 'Class 8 (ICSE — Sample Papers)' },
+  { id: 'class-9', label: 'Class 9 (ICSE — Sample Papers)' },
+  { id: 'class-10', label: 'Class 10 (ICSE — Board PYQs & Sample Papers)' },
+  { id: 'class-11', label: 'Class 11 (ISC — Sample Papers)' },
+  { id: 'class-12', label: 'Class 12 (ISC — Board PYQs & Sample Papers)' },
 ];
 
 const PortalPyqPaperManager = ({ adminEmail = '' }) => {
@@ -55,15 +58,17 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
   const [cloudError, setCloudError] = useState('');
 
   // Upload Form Controls
-  const [selectedClassId, setSelectedClassId] = useState('class-11');
+  const [selectedClassId, setSelectedClassId] = useState('class-10');
+  const [selectedPaperKind, setSelectedPaperKind] = useState('sample'); // 'pyq' | 'sample'
   const [selectedYear, setSelectedYear] = useState(2025);
   const [samplePaperNumber, setSamplePaperNumber] = useState(1);
   const [sampleShortLabel, setSampleShortLabel] = useState('');
   const [jsonText, setJsonText] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
 
-  // Filter for Uploaded Directory
+  // Filters for Uploaded Directory
   const [filterClassId, setFilterClassId] = useState('all');
+  const [filterPaperKind, setFilterPaperKind] = useState('all'); // 'all' | 'pyq' | 'sample'
 
   const [publishing, setPublishing] = useState(false);
   const [statusBanner, setStatusBanner] = useState(null);
@@ -89,7 +94,10 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               numeric: true,
             });
           }
-          if (isBoardPyqClass(a.classId)) {
+          const kindA = resolvePaperKind(a);
+          const kindB = resolvePaperKind(b);
+          if (kindA !== kindB) return kindA === 'pyq' ? -1 : 1;
+          if (kindA === 'pyq') {
             return Number(b.year || 0) - Number(a.year || 0);
           }
           return Number(a.order ?? a.paperNumber ?? 99) - Number(b.order ?? b.paperNumber ?? 99);
@@ -110,13 +118,23 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
     return () => unsub();
   }, []);
 
-  const selectedIsPyq = isBoardPyqClass(selectedClassId);
+  const canBePyq = isBoardPyqClass(selectedClassId);
+  const effectivePaperKind = canBePyq ? selectedPaperKind : 'sample';
+  const selectedIsPyq = effectivePaperKind === 'pyq';
+
+  const handleClassSelectChange = (nextClassId) => {
+    setSelectedClassId(nextClassId);
+    if (!isBoardPyqClass(nextClassId)) {
+      setSelectedPaperKind('sample');
+    }
+  };
 
   const validation = useMemo(() => {
     if (!jsonText.trim()) return { papers: null, error: '' };
     try {
       const parsed = parsePyqPaperJson(jsonText, {
         classId: selectedClassId,
+        paperKind: effectivePaperKind,
         year: selectedYear,
         paperNumber: samplePaperNumber,
         shortLabel: sampleShortLabel.trim() || undefined,
@@ -125,7 +143,14 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
     } catch (err) {
       return { papers: null, error: err.message || 'Invalid Paper JSON.' };
     }
-  }, [jsonText, selectedClassId, selectedYear, samplePaperNumber, sampleShortLabel]);
+  }, [
+    jsonText,
+    selectedClassId,
+    effectivePaperKind,
+    selectedYear,
+    samplePaperNumber,
+    sampleShortLabel,
+  ]);
 
   const handleFilePick = (e) => {
     const file = e.target.files?.[0];
@@ -147,8 +172,10 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
   const handleCopySchema = (type) => {
     let text = SAMPLE_ICSE_PAPER_JSON;
     if (type === 'isc') text = SAMPLE_ISC_PAPER_JSON;
-    else if (type === 'sample-8-9') text = getSamplePaperTemplate('class-9', 1);
-    else if (type === 'sample-11') text = getSamplePaperTemplate('class-11', 1);
+    else if (type === 'sample-8-9') text = getSamplePaperTemplate('class-9', 1, 'sample');
+    else if (type === 'sample-10') text = getSamplePaperTemplate('class-10', 1, 'sample');
+    else if (type === 'sample-11') text = getSamplePaperTemplate('class-11', 1, 'sample');
+    else if (type === 'sample-12') text = getSamplePaperTemplate('class-12', 1, 'sample');
 
     navigator.clipboard.writeText(text);
     setCopiedType(type);
@@ -209,7 +236,8 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
 
   const handleDelete = async (item) => {
     if (!db) return;
-    const label = isBoardPyqClass(item.classId)
+    const isPyq = resolvePaperKind(item) === 'pyq';
+    const label = isPyq
       ? `${item.board} ${item.year}`
       : `${item.shortLabel || item.examTitle}`;
     const ok = window.confirm(`Delete cloud paper "${label}" (${item.classId})?`);
@@ -228,8 +256,10 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
     delete clone._source;
     delete clone.updatedAt;
     delete clone.updatedBy;
+    const kind = resolvePaperKind(item);
     setSelectedClassId(item.classId);
-    if (isBoardPyqClass(item.classId)) {
+    setSelectedPaperKind(kind);
+    if (kind === 'pyq') {
       setSelectedYear(Number(item.year) || 2025);
     } else {
       setSamplePaperNumber(Number(item.paperNumber || item.order || 1));
@@ -256,9 +286,19 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
   };
 
   const getPyqStatus = (classId, year) => {
-    const cloud = cloudPapers.find((p) => p.classId === classId && Number(p.year) === year);
+    const cloud = cloudPapers.find(
+      (p) =>
+        p.classId === classId &&
+        resolvePaperKind(p) === 'pyq' &&
+        Number(p.year) === year
+    );
     if (cloud) return cloud.published === false ? 'Hidden (Cloud)' : 'Live (Cloud)';
-    const builtIn = STATIC_PYQ_PAPERS.find((p) => p.classId === classId && Number(p.year) === year);
+    const builtIn = STATIC_PYQ_PAPERS.find(
+      (p) =>
+        p.classId === classId &&
+        resolvePaperKind(p) === 'pyq' &&
+        Number(p.year) === year
+    );
     if (builtIn) return 'Live (Built-in)';
     return 'Not Uploaded';
   };
@@ -266,7 +306,9 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
   const sampleClassSummaries = useMemo(() => {
     return SAMPLE_PAPER_CLASSES.map((cid) => {
       const cfg = CLASS_PAPER_DEFAULTS[cid];
-      const docs = cloudPapers.filter((p) => p.classId === cid);
+      const docs = cloudPapers.filter(
+        (p) => p.classId === cid && resolvePaperKind(p) === 'sample'
+      );
       const liveCount = docs.filter((p) => p.published !== false).length;
       const hiddenCount = docs.length - liveCount;
       return {
@@ -281,9 +323,12 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
   }, [cloudPapers]);
 
   const filteredCloudPapers = useMemo(() => {
-    if (filterClassId === 'all') return cloudPapers;
-    return cloudPapers.filter((p) => p.classId === filterClassId);
-  }, [cloudPapers, filterClassId]);
+    return cloudPapers.filter((p) => {
+      if (filterClassId !== 'all' && p.classId !== filterClassId) return false;
+      if (filterPaperKind !== 'all' && resolvePaperKind(p) !== filterPaperKind) return false;
+      return true;
+    });
+  }, [cloudPapers, filterClassId, filterPaperKind]);
 
   const getClassBadge = (cid) => {
     const cfg = CLASS_PAPER_DEFAULTS[cid];
@@ -292,19 +337,21 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
 
   return (
     <div className="space-y-6">
-      {/* 1. Sample Papers Overview Strip (Classes 8, 9, 11) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      {/* 1. Sample Papers Overview Strip (All 5 Classes: 8, 9, 10, 11 & 12) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {sampleClassSummaries.map((sc) => (
           <button
             key={sc.classId}
             type="button"
             onClick={() => {
               setSelectedClassId(sc.classId);
+              setSelectedPaperKind('sample');
               setFilterClassId(sc.classId);
+              setFilterPaperKind('sample');
               setSamplePaperNumber(sc.liveCount + sc.hiddenCount + 1);
             }}
             className={`text-left rounded-2xl border p-4 transition-all ${
-              filterClassId === sc.classId
+              filterClassId === sc.classId && filterPaperKind === 'sample'
                 ? 'bg-blue-50 border-blue-400 shadow-xs'
                 : 'bg-white border-gray-200 hover:border-blue-300'
             }`}
@@ -313,11 +360,11 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               <span className="text-sm font-extrabold text-blue-950">
                 {sc.label} ({sc.board})
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black uppercase">
-                Sample Papers
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[9.5px] font-black uppercase">
+                Sample
               </span>
             </div>
-            <p className="text-xs text-gray-500 mt-1">{sc.maxMarks} Marks Pattern</p>
+            <p className="text-[11px] text-gray-500 mt-1">{sc.maxMarks} Marks Format</p>
             <div className="mt-2.5 flex items-center gap-3 text-xs font-bold">
               <span className="text-emerald-700">{sc.liveCount} Live</span>
               {sc.hiddenCount > 0 && (
@@ -378,29 +425,31 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
         </div>
       </div>
 
-      {/* 3. Unified JSON Uploader Card (PYQs + Sample Papers) */}
+      {/* 3. Unified JSON Uploader Card (PYQs + Sample Papers for Classes 8–12) */}
       <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 shadow-sm space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
-              <FileText className="h-5 w-5 text-blue-700" />
+              <FileText className="h-5 w-5 text-blue-700"/>
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
                 Upload Board PYQ &amp; Sample Paper JSON (Classes 8–12)
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
-                Upload <strong>Sample Papers</strong> for Classes 8, 9 &amp; 11 or <strong>Board PYQ Papers</strong> for Classes 10 &amp; 12—goes live immediately in the student sidebar.
+                Upload <strong>Sample Papers</strong> for Classes 8–12 (including ICSE 10 &amp; ISC 12 mock formats) or <strong>Board PYQ Papers</strong> for Classes 10 &amp; 12.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {[
-              { id: 'sample-8-9', label: 'Class 8/9 Sample Schema' },
-              { id: 'sample-11', label: 'Class 11 Sample Schema' },
-              { id: 'icse', label: 'ICSE 10 PYQ Schema' },
-              { id: 'isc', label: 'ISC 12 PYQ Schema' },
+              { id: 'sample-8-9', label: 'Class 8/9 Sample' },
+              { id: 'sample-10', label: 'Class 10 Sample' },
+              { id: 'sample-11', label: 'Class 11 Sample' },
+              { id: 'sample-12', label: 'Class 12 Sample' },
+              { id: 'icse', label: 'ICSE 10 PYQ' },
+              { id: 'isc', label: 'ISC 12 PYQ' },
             ].map((btn) => (
               <button
                 key={btn.id}
@@ -410,11 +459,11 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               >
                 {copiedType === btn.id ? (
                   <>
-                    <Check className="h-3 w-3 text-emerald-600" /> Copied
+                    <Check className="h-3 w-3 text-emerald-600"/> Copied
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3 w-3 text-blue-700" /> {btn.label}
+                    <Copy className="h-3 w-3 text-blue-700"/> {btn.label}
                   </>
                 )}
               </button>
@@ -424,20 +473,20 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
 
         {cloudError && (
           <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0"/>
             <span>{cloudError}</span>
           </div>
         )}
 
-        {/* Dynamic Class + Year OR Sample Paper # Fields */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        {/* Dynamic Class + Paper Kind + Year/Sample # Fields */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
           <div>
             <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">
-              Default Target Class
+              Target Class
             </label>
             <select
               value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
+              onChange={(e) => handleClassSelectChange(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-bold text-gray-800 outline-none focus:ring-2 focus:ring-blue-600"
             >
               {ALL_CLASS_OPTIONS.map((opt) => (
@@ -448,10 +497,30 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
             </select>
           </div>
 
+          <div>
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">
+              Paper Section / Type
+            </label>
+            {canBePyq ? (
+              <select
+                value={effectivePaperKind}
+                onChange={(e) => setSelectedPaperKind(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-blue-300 bg-blue-50/60 text-sm font-extrabold text-blue-950 outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="sample">Sample Paper (Mock)</option>
+                <option value="pyq">Board PYQ Paper</option>
+              </select>
+            ) : (
+              <div className="px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-sm font-bold text-gray-600">
+                Sample Paper (Mock)
+              </div>
+            )}
+          </div>
+
           {selectedIsPyq ? (
             <div className="sm:col-span-2">
               <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">
-                Default Board Exam Year
+                Board Exam Year
               </label>
               <select
                 value={selectedYear}
@@ -482,7 +551,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               </div>
               <div>
                 <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">
-                  Tab Label (Optional Fallback)
+                  Tab Label (Optional)
                 </label>
                 <input
                   type="text"
@@ -511,7 +580,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                 onClick={() => fileInputRef.current?.click()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
               >
-                <Upload className="h-3.5 w-3.5 text-sky-300" />
+                <Upload className="h-3.5 w-3.5 text-sky-300"/>
                 Choose .json File
               </button>
               {uploadedFileName && (
@@ -525,12 +594,19 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               <button
                 type="button"
                 onClick={() =>
-                  setJsonText(getSamplePaperTemplate(selectedClassId, samplePaperNumber))
+                  setJsonText(
+                    getSamplePaperTemplate(
+                      selectedClassId,
+                      samplePaperNumber,
+                      effectivePaperKind
+                    )
+                  )
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold"
               >
-                <Sparkles className="h-3.5 w-3.5" /> Load Sample for{' '}
-                {CLASS_PAPER_DEFAULTS[selectedClassId]?.label}
+                <Sparkles className="h-3.5 w-3.5"/> Load{' '}
+                {CLASS_PAPER_DEFAULTS[selectedClassId]?.label}{' '}
+                {selectedIsPyq ? 'PYQ' : 'Sample'} Template
               </button>
               {jsonText && (
                 <button
@@ -561,7 +637,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
 
         {validation.error && (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5"/>
             <span>{validation.error}</span>
           </div>
         )}
@@ -569,7 +645,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
         {validation.papers && (
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
             <p className="text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-600"/>
               Validated {validation.papers.length} Paper(s) — Ready to Publish
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -614,9 +690,9 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
             }`}
           >
             {statusBanner.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0"/>
             ) : (
-              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0"/>
             )}
             <span>{statusBanner.text}</span>
           </div>
@@ -631,35 +707,47 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
           >
             {publishing ? (
               <>
-                <RefreshCw className="h-4 w-4 animate-spin" /> Publishing...
+                <RefreshCw className="h-4 w-4 animate-spin"/> Publishing...
               </>
             ) : (
               <>
-                <Database className="h-4 w-4" /> Publish Paper(s)
+                <Database className="h-4 w-4"/> Publish Paper(s)
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* 4. Uploaded Cloud Papers Directory (Filterable Across Classes 8–12) */}
+      {/* 4. Uploaded Cloud Papers Directory (Filterable by Class & Type) */}
       <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3.5">
           <h3 className="text-base font-extrabold text-gray-900">
             Cloud-Uploaded Papers ({filteredCloudPapers.length})
           </h3>
-          <select
-            value={filterClassId}
-            onChange={(e) => setFilterClassId(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs font-extrabold text-gray-800 outline-none"
-          >
-            <option value="all">All Classes ({cloudPapers.length})</option>
-            {ALL_CLASS_OPTIONS.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label} ({cloudPapers.filter((p) => p.classId === c.id).length})
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filterPaperKind}
+              onChange={(e) => setFilterPaperKind(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs font-extrabold text-gray-800 outline-none"
+            >
+              <option value="all">All Types</option>
+              <option value="sample">Sample Papers Only</option>
+              <option value="pyq">Board PYQs Only</option>
+            </select>
+
+            <select
+              value={filterClassId}
+              onChange={(e) => setFilterClassId(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs font-extrabold text-gray-800 outline-none"
+            >
+              <option value="all">All Classes ({cloudPapers.length})</option>
+              {ALL_CLASS_OPTIONS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label} ({cloudPapers.filter((p) => p.classId === c.id).length})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {loadingCloud ? (
@@ -674,7 +762,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
               const counts = countPaperQuestions(item);
               const isPublished = item.published !== false;
               const isBusy = busyId === item._docId;
-              const isPyq = isBoardPyqClass(item.classId);
+              const isPyq = resolvePaperKind(item) === 'pyq';
 
               return (
                 <div
@@ -694,7 +782,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                         }`}
                       >
                         {isPyq
-                          ? `PYQ ${item.year}`
+                          ? `Board PYQ ${item.year}`
                           : item.shortLabel || `Sample #${item.paperNumber || 1}`}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10.5px] font-mono font-bold">
@@ -719,13 +807,27 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!isPyq && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openBrandedQuestionPaperPdf(item, {
+                            classLabel: getClassBadge(item.classId),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-800"
+                        title="Export branded Pi & Pixels Question Paper PDF (no solutions)"
+                      >
+                        <FileDown className="h-3.5 w-3.5"/> Share PDF
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleLoadIntoEditor(item)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-800"
                     >
-                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                      <Edit3 className="h-3.5 w-3.5"/> Edit
                     </button>
                     <button
                       type="button"
@@ -733,7 +835,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                       className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-600"
                       title="Download JSON"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5"/>
                     </button>
                     <button
                       type="button"
@@ -743,11 +845,11 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                     >
                       {isPublished ? (
                         <>
-                          <EyeOff className="h-3.5 w-3.5 text-amber-600" /> Hide
+                          <EyeOff className="h-3.5 w-3.5 text-amber-600"/> Hide
                         </>
                       ) : (
                         <>
-                          <Eye className="h-3.5 w-3.5 text-emerald-600" /> Publish
+                          <Eye className="h-3.5 w-3.5 text-emerald-600"/> Publish
                         </>
                       )}
                     </button>
@@ -758,7 +860,7 @@ const PortalPyqPaperManager = ({ adminEmail = '' }) => {
                       className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 disabled:opacity-40"
                       title="Delete paper"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5"/>
                     </button>
                   </div>
                 </div>

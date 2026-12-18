@@ -16,6 +16,7 @@ import {
   MessageSquareWarning,
   RefreshCw,
   ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 
 const PortalAdminCenter = () => {
@@ -25,6 +26,8 @@ const PortalAdminCenter = () => {
 
   const [students, setStudents] = useState([]);
   const [progressMap, setProgressMap] = useState({});
+  const [cloudPracticeTopics, setCloudPracticeTopics] = useState([]);
+  const [mcqLoadError, setMcqLoadError] = useState('');
   const [videoViews, setVideoViews] = useState([]);
   const [tests, setTests] = useState([]);
   const [attempts, setAttempts] = useState([]);
@@ -39,6 +42,8 @@ const PortalAdminCenter = () => {
     if (!db) return;
     setLoading(true);
     setNotifLoadError('');
+    setMcqLoadError('');
+
     try {
       const [usersSnap, pubSnap, progSnap, testsSnap, attSnap, contSnap, tickSnap] =
         await Promise.all([
@@ -51,11 +56,29 @@ const PortalAdminCenter = () => {
           getDocs(collection(db, 'support_tickets')),
         ]);
 
-      // Optional / new collections — isolated so rules won't block core admin data
+      // Cloud-uploaded Practice MCQ Banks (required for accurate Class 8–12 chapter breakdowns)
+      try {
+        const mcqSnap = await getDocs(collection(db, 'practice_mcq_banks'));
+        setCloudPracticeTopics(
+          mcqSnap.docs.map((d) => ({
+            _docId: d.id,
+            ...d.data(),
+          }))
+        );
+      } catch (err) {
+        console.error('Could not read practice_mcq_banks:', err);
+        setCloudPracticeTopics([]);
+        setMcqLoadError(
+          'Could not read practice_mcq_banks. Check Firestore rules and your admin session so cloud-uploaded chapters appear in analytics and reports.'
+        );
+      }
+
+      // Optional / isolated collections so one rule issue won't block core admin tabs
       try {
         const vwSnap = await getDocs(collection(db, 'video_views'));
         setVideoViews(vwSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      } catch {
+      } catch (err) {
+        console.warn('Could not read video_views:', err?.message);
         setVideoViews([]);
       }
 
@@ -66,7 +89,8 @@ const PortalAdminCenter = () => {
             .map((d) => ({ id: d.id, ...d.data() }))
             .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
         );
-      } catch {
+      } catch (err) {
+        console.warn('Could not read evaluation_reports:', err?.message);
         setSavedReports([]);
       }
 
@@ -77,7 +101,8 @@ const PortalAdminCenter = () => {
             .map((d) => ({ id: d.id, ...d.data() }))
             .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
         );
-      } catch {
+      } catch (err) {
+        console.warn('Could not read portal_notifications:', err?.message);
         setNotifications([]);
         setNotifLoadError(
           'Could not read portal_notifications. Publish the portal_notifications Firestore rule in Firebase Console to enable saving & loading notifications.'
@@ -87,7 +112,8 @@ const PortalAdminCenter = () => {
       try {
         const tokenSnap = await getDocs(collection(db, 'fcm_tokens'));
         setPushTokens(tokenSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      } catch {
+      } catch (err) {
+        console.warn('Could not read fcm_tokens:', err?.message);
         setPushTokens([]);
       }
 
@@ -219,11 +245,19 @@ const PortalAdminCenter = () => {
         })}
       </div>
 
+      {mcqLoadError && (subTab === 'analytics' || subTab === 'tests') && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+          <span>{mcqLoadError}</span>
+        </div>
+      )}
+
       {/* TAB 1: PRACTICE & VIDEO ANALYTICS */}
       {subTab === 'analytics' && (
         <AdminPracticeAnalytics
           students={students}
           progressMap={progressMap}
+          cloudPracticeTopics={cloudPracticeTopics}
           videoViews={videoViews}
           contents={contents}
           focusedStudentId={focusedStudentId}
@@ -236,6 +270,7 @@ const PortalAdminCenter = () => {
         <AdminTestReportsStudio
           students={students}
           progressMap={progressMap}
+          cloudPracticeTopics={cloudPracticeTopics}
           tests={tests}
           attempts={attempts}
           savedReports={savedReports}

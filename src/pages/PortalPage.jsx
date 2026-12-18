@@ -31,6 +31,7 @@ import { mergeStaticAndCloudTopics } from '../utils/practiceMcqSync';
 import {
   PYQ_SUPPORTED_CLASSES,
   isBoardPyqClass,
+  isSamplePaperClass,
   mergeStaticAndCloudPyqPapers,
 } from '../utils/pyqPaperSync';
 import { STATIC_PYQ_PAPERS } from '../data/pyqPapersData';
@@ -59,6 +60,7 @@ import {
   CheckSquare,
   FileSpreadsheet,
   FileText,
+  FileCheck2,
   Video,
   BookOpen,
   Cpu,
@@ -175,7 +177,7 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     return () => unsub();
   }, [authUser]);
 
-  // Real-time sync of Admin-uploaded Board PYQ Papers (Class 10 & Class 12)
+  // Real-time sync of Admin-uploaded Board PYQ Papers & Sample Papers
   useEffect(() => {
     if (!authUser || !db) {
       setCloudPyqPapers([]);
@@ -266,7 +268,9 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const effectiveClassId =
     isAdmin && adminPreviewClassId ? adminPreviewClassId : profile?.classId;
 
-  const showPyqPapersTab = PYQ_SUPPORTED_CLASSES.includes(effectiveClassId);
+  const showBoardPyqTab = isBoardPyqClass(effectiveClassId);
+  const showSamplePapersTab =
+    PYQ_SUPPORTED_CLASSES.includes(effectiveClassId) && isSamplePaperClass(effectiveClassId);
 
   // Keep browser tab title synced with the active portal workspace
   useEffect(() => {
@@ -275,9 +279,9 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     } else if (activeTab === 'notes') {
       document.title = 'Study Hub (Notes) — Pi & Pixels Student Portal';
     } else if (activeTab === 'pyq-papers') {
-      document.title = isBoardPyqClass(effectiveClassId)
-        ? 'Board PYQ Papers (2023–2026) — Pi & Pixels Student Portal'
-        : 'Sample Papers — Pi & Pixels Student Portal';
+      document.title = 'Board PYQ Papers (2023–2026) — Pi & Pixels Student Portal';
+    } else if (activeTab === 'sample-papers') {
+      document.title = 'Sample Papers — Pi & Pixels Student Portal';
     } else if (activeTab === 'admin-mcqs') {
       document.title = 'Upload Practice MCQs — Pi & Pixels Admin';
     } else if (activeTab === 'admin-pyqs') {
@@ -285,14 +289,16 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     } else {
       document.title = 'Student Portal — Pi & Pixels';
     }
-  }, [activeTab, effectiveClassId]);
+  }, [activeTab]);
 
-  // If class switches away from Class 10 / 12 while viewing pyq-papers, bounce back to dashboard cleanly
+  // Redirect cleanly when switching classes in Admin Preview
   useEffect(() => {
-    if (activeTab === 'pyq-papers' && effectiveClassId && !showPyqPapersTab) {
+    if (activeTab === 'pyq-papers' && effectiveClassId && !showBoardPyqTab) {
+      setActiveTab(showSamplePapersTab ? 'sample-papers' : 'dashboard');
+    } else if (activeTab === 'sample-papers' && effectiveClassId && !showSamplePapersTab) {
       setActiveTab('dashboard');
     }
-  }, [activeTab, effectiveClassId, showPyqPapersTab]);
+  }, [activeTab, effectiveClassId, showBoardPyqTab, showSamplePapersTab]);
 
   const isPreviewingOtherClass = Boolean(
     isAdmin && adminPreviewClassId && profile && adminPreviewClassId !== profile.classId
@@ -315,15 +321,27 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
     );
   }, [effectiveClassId, cloudPracticeTopics, effectiveProfile?.board, isAdmin]);
 
-  // Merge built-in verified board PYQ papers with cloud-uploaded papers for Class 10 / Class 12
-  const classPyqPapers = useMemo(() => {
-    if (!showPyqPapersTab) return [];
+  // Merge verified Board PYQ Papers (Class 10 & Class 12)
+  const classBoardPyqPapers = useMemo(() => {
+    if (!showBoardPyqTab) return [];
     return mergeStaticAndCloudPyqPapers(
       STATIC_PYQ_PAPERS,
       cloudPyqPapers,
-      effectiveClassId
+      effectiveClassId,
+      { paperKind: 'pyq' }
     );
-  }, [showPyqPapersTab, cloudPyqPapers, effectiveClassId]);
+  }, [showBoardPyqTab, cloudPyqPapers, effectiveClassId]);
+
+  // Merge Sample Papers (Classes 8, 9, 10, 11 & 12)
+  const classSamplePapers = useMemo(() => {
+    if (!showSamplePapersTab) return [];
+    return mergeStaticAndCloudPyqPapers(
+      STATIC_PYQ_PAPERS,
+      cloudPyqPapers,
+      effectiveClassId,
+      { paperKind: 'sample' }
+    );
+  }, [showSamplePapersTab, cloudPyqPapers, effectiveClassId]);
 
   const metrics = useMemo(
     () => computeStudentMetrics(classTopics, answers, profile?.streak || 1),
@@ -682,12 +700,11 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'practice', label: 'Practice MCQs', icon: CheckSquare },
-    ...(showPyqPapersTab
-      ? [
-          isBoardPyqClass(effectiveClassId)
-            ? { id: 'pyq-papers', label: 'Board PYQ Papers', icon: FileText, pill: '23–26' }
-            : { id: 'pyq-papers', label: 'Sample Papers', icon: FileText, pill: 'Mock' },
-        ]
+    ...(showBoardPyqTab
+      ? [{ id: 'pyq-papers', label: 'Board PYQ Papers', icon: FileText, pill: '23–26' }]
+      : []),
+    ...(showSamplePapersTab
+      ? [{ id: 'sample-papers', label: 'Sample Papers', icon: FileCheck2, pill: 'Mock' }]
       : []),
     { id: 'tests', label: 'Digital Tests', icon: FileSpreadsheet },
     { id: 'content', label: 'Content & Videos', icon: Video },
@@ -954,10 +971,21 @@ const PortalPage = ({ onBackHome, initialTab = 'dashboard' }) => {
             />
           )}
 
-          {activeTab === 'pyq-papers' && showPyqPapersTab && (
+          {activeTab === 'pyq-papers' && showBoardPyqTab && (
             <PortalPyqPapers
               classId={effectiveClassId}
-              papers={classPyqPapers}
+              mode="pyq"
+              papers={classBoardPyqPapers}
+              isAdmin={isAdmin}
+              onOpenAdminUpload={() => handleTabChange('admin-pyqs')}
+            />
+          )}
+
+          {activeTab === 'sample-papers' && showSamplePapersTab && (
+            <PortalPyqPapers
+              classId={effectiveClassId}
+              mode="sample"
+              papers={classSamplePapers}
               isAdmin={isAdmin}
               onOpenAdminUpload={() => handleTabChange('admin-pyqs')}
             />

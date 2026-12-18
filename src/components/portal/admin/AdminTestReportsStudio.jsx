@@ -16,6 +16,7 @@ import {
   getTopicsForClass,
   computeStudentMetrics,
 } from '../../../data/portalConfig';
+import { mergeStaticAndCloudTopics } from '../../../utils/practiceMcqSync';
 import AdminTestBuilder from './AdminTestBuilder';
 import { openIndividualStudentPdf, openBatchAnalysisPdf } from './pdfReportGenerator';
 import {
@@ -95,6 +96,7 @@ const extractSelectedAnswer = (attempt, qIdx, questionObj) => {
 const AdminTestReportsStudio = ({
   students,
   progressMap,
+  cloudPracticeTopics = [],
   tests,
   attempts,
   savedReports = [],
@@ -268,7 +270,7 @@ const AdminTestReportsStudio = ({
     setInnerTab('pdf');
   };
 
-  // Individual preview data
+  // Individual preview data (includes static + cloud-uploaded MCQ banks)
   const individualPreview = useMemo(() => {
     const student = students.find((s) => s.id === selectedStudentId);
     if (!student) return null;
@@ -313,10 +315,35 @@ const AdminTestReportsStudio = ({
     const totalTabSwitches = testRows.reduce((s, r) => s + r.tabSwitches, 0);
 
     const prog = progressMap[student.id] || {};
-    const topics = getTopicsForClass(student.classId);
+    const answersMap = prog.answers || prog.answersMap || {};
+    const staticTopics = getTopicsForClass(student.classId);
+    const boardTopics = mergeStaticAndCloudTopics(
+      staticTopics,
+      cloudPracticeTopics,
+      student.classId,
+      student.board || '',
+      { ignoreBoardFilter: !student.board }
+    );
+    const allClassTopics = mergeStaticAndCloudTopics(
+      staticTopics,
+      cloudPracticeTopics,
+      student.classId,
+      student.board || '',
+      { ignoreBoardFilter: true }
+    );
+    const includedIds = new Set(boardTopics.map((t) => t.id));
+    const extraAttemptedTopics = allClassTopics.filter(
+      (t) =>
+        !includedIds.has(t.id) &&
+        (t.questions || []).some((q) => {
+          const ans = answersMap[q.id];
+          return ans && ans.selected !== null && ans.selected !== undefined;
+        })
+    );
+    const topics = [...boardTopics, ...extraAttemptedTopics];
     const practiceMetrics = computeStudentMetrics(
       topics,
-      prog.answers || prog.answersMap || {},
+      answersMap,
       student.streak || 1
     );
 
@@ -332,7 +359,15 @@ const AdminTestReportsStudio = ({
       },
       practiceMetrics,
     };
-  }, [students, selectedStudentId, tests, selectedTestIds, attempts, progressMap]);
+  }, [
+    students,
+    selectedStudentId,
+    tests,
+    selectedTestIds,
+    attempts,
+    progressMap,
+    cloudPracticeTopics,
+  ]);
 
   // Combined Batch preview data
   const batchPreview = useMemo(() => {
@@ -435,10 +470,16 @@ const AdminTestReportsStudio = ({
     });
     toughQuestions.sort((a, b) => b.missRate - a.missRate);
 
-    // Optional weak Practice MCQ chapters for the class
+    // Optional weak Practice MCQ chapters for the class (static + cloud MCQ banks)
     const weakPracticeTopics = [];
     if (includePractice && pdfClassId !== 'all') {
-      const classTopics = getTopicsForClass(pdfClassId);
+      const classTopics = mergeStaticAndCloudTopics(
+        getTopicsForClass(pdfClassId),
+        cloudPracticeTopics,
+        pdfClassId,
+        '',
+        { ignoreBoardFilter: true }
+      );
       const classStu = students.filter((s) => s.classId === pdfClassId);
       classTopics.forEach((topic) => {
         let attemptedBy = 0;
@@ -446,7 +487,11 @@ const AdminTestReportsStudio = ({
         let weakCount = 0;
         classStu.forEach((s) => {
           const prog = progressMap[s.id] || {};
-          const m = computeStudentMetrics([topic], prog.answers || prog.answersMap || {}, s.streak || 1);
+          const m = computeStudentMetrics(
+            [topic],
+            prog.answers || prog.answersMap || {},
+            s.streak || 1
+          );
           const ts = m.topicStats[0];
           if (ts && ts.answered > 0) {
             attemptedBy++;
@@ -480,7 +525,16 @@ const AdminTestReportsStudio = ({
       toughQuestions,
       weakPracticeTopics,
     };
-  }, [tests, selectedTestIds, attempts, students, pdfClassId, includePractice, progressMap]);
+  }, [
+    tests,
+    selectedTestIds,
+    attempts,
+    students,
+    pdfClassId,
+    includePractice,
+    progressMap,
+    cloudPracticeTopics,
+  ]);
 
   const handleGeneratePdf = () => {
     if (pdfMode === 'individual') {
@@ -648,6 +702,7 @@ const AdminTestReportsStudio = ({
         <AdminTestBuilder
           tests={tests}
           attempts={attempts}
+          cloudPracticeTopics={cloudPracticeTopics}
           onTestsChange={onTestsChange}
           onInspectTestResults={(tid) => {
             setInspectTestId(tid);

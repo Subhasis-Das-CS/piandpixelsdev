@@ -18,6 +18,7 @@ import {
   getTopicsForClass,
   computeStudentMetrics,
 } from '../../../data/portalConfig';
+import { mergeStaticAndCloudTopics } from '../../../utils/practiceMcqSync';
 import {
   BarChart3,
   Video,
@@ -69,6 +70,7 @@ const formatDateTime = (iso) => {
 const AdminPracticeAnalytics = ({
   students,
   progressMap,
+  cloudPracticeTopics = [],
   videoViews = [],
   contents = [],
   focusedStudentId = null,
@@ -115,13 +117,42 @@ const AdminPracticeAnalytics = ({
       ? 'All Classes'
       : PORTAL_CLASSES.find((c) => c.id === cid)?.label || cid;
 
-  // Enrich every student with live computed topic metrics from practice_progress/{uid}
+  // Enrich every student with live computed topic metrics (static + cloud MCQ banks)
   const enrichedStudents = useMemo(() => {
     return students.map((s) => {
       const prog = progressMap[s.id] || {};
       const answersMap = prog.answers || prog.answersMap || {};
+      const bookmarksMap = prog.bookmarks || {};
       const activityLog = Array.isArray(prog.activityLog) ? prog.activityLog : [];
-      const topics = getTopicsForClass(s.classId);
+
+      const staticTopics = getTopicsForClass(s.classId);
+      const boardTopics = mergeStaticAndCloudTopics(
+        staticTopics,
+        cloudPracticeTopics,
+        s.classId,
+        s.board || '',
+        { ignoreBoardFilter: !s.board }
+      );
+      const allClassTopics = mergeStaticAndCloudTopics(
+        staticTopics,
+        cloudPracticeTopics,
+        s.classId,
+        s.board || '',
+        { ignoreBoardFilter: true }
+      );
+
+      // Keep student's board chapters + any other chapter in their class they have already attempted
+      const includedIds = new Set(boardTopics.map((t) => t.id));
+      const extraAttemptedTopics = allClassTopics.filter(
+        (t) =>
+          !includedIds.has(t.id) &&
+          (t.questions || []).some((q) => {
+            const ans = answersMap[q.id];
+            return ans && ans.selected !== null && ans.selected !== undefined;
+          })
+      );
+      const topics = [...boardTopics, ...extraAttemptedTopics];
+
       const metrics = computeStudentMetrics(topics, answersMap, s.streak || 1);
 
       const allCompleted =
@@ -130,6 +161,7 @@ const AdminPracticeAnalytics = ({
       const lastActiveAt =
         prog.lastUpdatedAt ||
         prog.updatedAt ||
+        activityLog[0]?.at ||
         activityLog[0]?.timestamp ||
         activityLog[0]?.date ||
         s.lastActiveAt ||
@@ -140,13 +172,14 @@ const AdminPracticeAnalytics = ({
         ...s,
         topics,
         answersMap,
+        bookmarksMap,
         activityLog,
         metrics,
         allCompleted,
         lastActiveAt,
       };
     });
-  }, [students, progressMap]);
+  }, [students, progressMap, cloudPracticeTopics]);
 
   // Students inside currently selected class filter
   const classStudents = useMemo(() => {
@@ -154,10 +187,16 @@ const AdminPracticeAnalytics = ({
     return enrichedStudents.filter((s) => s.classId === classFilter);
   }, [enrichedStudents, classFilter]);
 
-  const selectedClassTopics = useMemo(
-    () => (classFilter === 'all' ? [] : getTopicsForClass(classFilter)),
-    [classFilter]
-  );
+  const selectedClassTopics = useMemo(() => {
+    if (classFilter === 'all') return [];
+    return mergeStaticAndCloudTopics(
+      getTopicsForClass(classFilter),
+      cloudPracticeTopics,
+      classFilter,
+      '',
+      { ignoreBoardFilter: true }
+    );
+  }, [classFilter, cloudPracticeTopics]);
 
   // Batch-wide KPI & chart insights
   const batchInsights = useMemo(() => {
@@ -225,7 +264,7 @@ const AdminPracticeAnalytics = ({
           (topic.shortTitle || topic.title).length > 16
             ? `${(topic.shortTitle || topic.title).slice(0, 15)}…`
             : topic.shortTitle || topic.title,
-        totalQuestions: topic.questions.length,
+        totalQuestions: (topic.questions || []).length,
         attemptedBy,
         avgAccuracy: attemptedBy > 0 ? Math.round(accSum / attemptedBy) : 0,
         avgFirstTry: attemptedBy > 0 ? Math.round(firstTrySum / attemptedBy) : 0,
@@ -324,7 +363,7 @@ const AdminPracticeAnalytics = ({
     setExpandedIds((prev) => ({ ...prev, [uid]: !prev[uid] }));
   };
 
-  // Detailed CSV Export (includes every topic's accuracy & 1st-try %)
+  // Detailed CSV Export (includes every static + cloud topic's accuracy & 1st-try %)
   const exportPracticeCsv = () => {
     const baseHeaders = [
       'Student Name',
@@ -383,12 +422,12 @@ const AdminPracticeAnalytics = ({
   const getStudentQuestionRecords = (student, filter) => {
     const records = [];
     student.topics.forEach((topic) => {
-      topic.questions.forEach((q, idx) => {
+      (topic.questions || []).forEach((q, idx) => {
         const ans = student.answersMap[q.id];
         if (!ans || ans.selected === null || ans.selected === undefined) return;
         const isWrong = ans.isCorrect === false;
         const missedFirst = ans.attempts > 0 && ans.firstCorrect === false;
-        const isBookmarked = Boolean(ans.bookmarked);
+        const isBookmarked = Boolean(ans.bookmarked || student.bookmarksMap?.[q.id]);
 
         if (filter === 'wrong' && !isWrong) return;
         if (filter === 'first-miss' && !missedFirst) return;
@@ -412,7 +451,7 @@ const AdminPracticeAnalytics = ({
     return records;
   };
 
-  // Video watch analytics aggregation (future-ready for Phase 3 student watch hook)
+  // Video watch analytics aggregation
   const videoAnalytics = useMemo(() => {
     const videoContents = contents.filter((c) => c.type === 'video' || c.youtubeUrl);
     const studentById = {};
@@ -1094,7 +1133,7 @@ const AdminPracticeAnalytics = ({
                                         {log.text || log.action || log.topic || 'Practiced MCQs'}
                                       </span>
                                       <span className="text-[11px] text-gray-400 shrink-0">
-                                        {formatDateTime(log.timestamp || log.date)}
+                                        {formatDateTime(log.at || log.timestamp || log.date)}
                                       </span>
                                     </div>
                                   ))}
