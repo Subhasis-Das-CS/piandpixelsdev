@@ -1,4 +1,5 @@
 import React from 'react';
+import BinaryTreeDiagram from './BinaryTreeDiagram';
 import {
   AllSevenGatesSvg,
   UniversalBasicGatesSvg,
@@ -22,24 +23,19 @@ import {
   HtmlDocumentTreeSvg,
   HtmlTableSpanSvg,
 } from './Class8HtmlDiagrams';
-  import {
+import {
   AppTypesComparisonSvg,
   AppDevLifecycleSvg,
 } from './Class8AppDevDiagrams';
-
 import {
   NetworkTypesScaleSvg,
   NetworkTopologiesSvg,
   CloudComputingModelsSvg,
 } from './Class8NetworkDiagrams';
-
 import {
   AiThreeDomainsSvg,
   AiProjectCycleAndRobotSvg,
 } from './Class8AiDiagrams';
-
-
-
 import {
   Encoder4to2Svg,
   Encoder8to3Svg,
@@ -49,51 +45,41 @@ import {
   Mux8to1Svg,
   XorXnorUniversalSvg,
 } from './CombinationalDiagrams';
-
 import {
   ConditionalFlowDiagramsSvg,
   SwitchFallThroughSvg,
 } from './Class8ConditionalDiagrams';
-
-// Inside DIAGRAMS object:
- 
 import {
   RmoVsCmoSvg,
   AddressDerivationSvg,
   Java2DHeapSvg,
   MatrixRegionsSvg,
 } from './ArrayMemoryDiagrams';
-
 import {
   FiveInheritanceTypesSvg,
   ConstructorChainingSvg,
   AccessVisibilitySvg,
   PolymorphismDispatchSvg,
 } from './InheritanceDiagrams';
-
-
-  import {
+import {
   BigOGrowthCurvesSvg,
   AsymptoticNotationsSvg,
   IntegralBoundsSvg,
   ExpressionTreeStackSvg,
 } from './ComplexityExpressionDiagrams';
-
 import {
   StackOperationsSvg,
   LinearQueueDriftSvg,
   CircularQueueRingSvg,
   DequeEndsSvg,
 } from './LinearDsDiagrams';
-
-  import {
+import {
   SinglyDoublyLinkedListSvg,
   LinkedStackQueueSvg,
   BinaryTreeAnatomySvg,
   BinaryTreeTypesSvg,
   TreeTraversalsReconstructSvg,
 } from './LinkedListTreeDiagrams';
-
 import {
   Mock1BinaryTreeSvg,
   Mock2BinaryTreeSvg,
@@ -103,7 +89,6 @@ import {
   BootingSequenceSvg,
   CuiVsGuiWimpSvg,
 } from './Class8OsDiagrams';
-
 import {
   JavaExecutionPipelineSvg,
   JavaDataTypesTreeSvg,
@@ -413,12 +398,8 @@ const DIAGRAMS = {
   'comb-mux-4to1': Mux4to1Svg,
   'comb-mux-8to1': Mux8to1Svg,
   'comb-xor-xnor-universal': XorXnorUniversalSvg,
-  // Inside DIAGRAMS object:
   'c8-python-modes-types': PythonModesAndTypesSvg,
   'c8-python-indent-range': PythonIndentationAndRangeSvg,
-
-
-// Inside DIAGRAMS object:
   'c8-app-types': AppTypesComparisonSvg,
   'c8-app-lifecycle': AppDevLifecycleSvg,
   'arr-rmo-vs-cmo': RmoVsCmoSvg,
@@ -429,63 +410,66 @@ const DIAGRAMS = {
   'oop-constructor-chaining': ConstructorChainingSvg,
   'oop-access-visibility-matrix': AccessVisibilitySvg,
   'oop-polymorphism-dispatch': PolymorphismDispatchSvg,
-// Inside DIAGRAMS object:
   'c8-ai-domains': AiThreeDomainsSvg,
   'c8-ai-cycle-robot': AiProjectCycleAndRobotSvg,
   'comp-growth-curves': BigOGrowthCurvesSvg,
   'comp-asymptotic-bounds': AsymptoticNotationsSvg,
   'comp-integral-bounds': IntegralBoundsSvg,
   'expr-tree-stack-flow': ExpressionTreeStackSvg,
-  // Inside DIAGRAMS object:
   'ds-stack-lifo': StackOperationsSvg,
   'ds-linear-queue-drift': LinearQueueDriftSvg,
   'ds-circular-queue-ring': CircularQueueRingSvg,
   'ds-deque-architecture': DequeEndsSvg,
-
-'c8-flowchart-symbols': FlowchartSymbolsSvg,
+  'c8-flowchart-symbols': FlowchartSymbolsSvg,
   'c8-flowchart-sequential': SequentialFlowchartSvg,
   'c8-flowchart-decision': DecisionFlowchartSvg,
   'c8-flowchart-loop': LoopFlowchartSvg,
-// Inside DIAGRAMS object:
   'll-singly-doubly-layout': SinglyDoublyLinkedListSvg,
   'll-stack-queue-layout': LinkedStackQueueSvg,
   'tree-binary-anatomy': BinaryTreeAnatomySvg,
   'tree-four-types': BinaryTreeTypesSvg,
   'tree-traversals-reconstruct': TreeTraversalsReconstructSvg,
-'c8-java-pipeline': JavaExecutionPipelineSvg,
+  'c8-java-pipeline': JavaExecutionPipelineSvg,
   'c8-java-datatypes': JavaDataTypesTreeSvg,
   'c8-java-precedence': JavaOperatorPrecedenceSvg,
- 'c8-java-if-ladder': ConditionalFlowDiagramsSvg,
+  'c8-java-if-ladder': ConditionalFlowDiagramsSvg,
   'c8-java-switch-fallthrough': SwitchFallThroughSvg,
-// Inside DIAGRAMS object:
   'mock1-binary-tree': Mock1BinaryTreeSvg,
   'mock2-binary-tree': Mock2BinaryTreeSvg,
-  // Inside DIAGRAMS object:
   'c8-os-layers': OsLayerArchitectureSvg,
   'c8-booting-sequence': BootingSequenceSvg,
   'c8-cui-vs-gui': CuiVsGuiWimpSvg,
-
-// Inside DIAGRAMS object:
   'c8-net-types-scale': NetworkTypesScaleSvg,
   'c8-net-topologies': NetworkTopologiesSvg,
   'c8-cloud-models': CloudComputingModelsSvg,
-  
-
-// Inside DIAGRAMS object:
   'c8-html-structure': HtmlDocumentTreeSvg,
   'c8-html-table-span': HtmlTableSpanSvg,
-
 };
+
+const isDynamicBinaryTreeDiagram = (diagram) =>
+  Boolean(
+    diagram &&
+      (diagram.type === 'binary-tree' ||
+        diagram.tree ||
+        Array.isArray(diagram.nodes) ||
+        (diagram.root !== undefined && Array.isArray(diagram.edges)))
+  );
 
 const DiagramBlock = ({ diagram }) => {
   if (!diagram) return null;
-  const SvgComponent = DIAGRAMS[diagram.id];
-  if (!SvgComponent) return null;
+
+  const isBinaryTree = isDynamicBinaryTreeDiagram(diagram);
+  const SvgComponent = !isBinaryTree ? DIAGRAMS[diagram.id] : null;
+  if (!isBinaryTree && !SvgComponent) return null;
 
   return (
     <figure className="my-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
       <div className="overflow-x-auto">
-        <SvgComponent />
+        {isBinaryTree ? (
+          <BinaryTreeDiagram diagram={diagram} />
+        ) : (
+          <SvgComponent />
+        )}
       </div>
       {diagram.caption && (
         <figcaption className="mt-3 pt-3 border-t border-gray-100 text-center text-xs font-semibold text-gray-600">

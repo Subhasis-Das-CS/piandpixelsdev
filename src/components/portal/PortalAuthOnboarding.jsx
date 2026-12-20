@@ -8,6 +8,7 @@ import {
   PRESET_AVATARS,
   getAvatarById,
 } from '../../data/portalConfig';
+import { AndroidAppInlineStrip } from '../PlayStoreBadge';
 import { Code, ShieldCheck, ArrowRight, Sparkles, ArrowLeft } from 'lucide-react';
 
 // Lightweight Indian mobile format & obvious fake-pattern validator
@@ -135,6 +136,12 @@ export const PortalLoginGate = ({ onBackHome, isAppMode = false }) => {
             </a>
             .
           </p>
+
+          {!isAppMode && (
+            <div className="pt-4 border-t border-gray-100">
+              <AndroidAppInlineStrip variant="light" />
+            </div>
+          )}
         </div>
       </div>
 

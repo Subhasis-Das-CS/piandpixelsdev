@@ -12,6 +12,12 @@ import SamplePapersShowcasePage from './pages/SamplePapersShowcasePage';
 import CalculusLabPage from './pages/CalculusLabPage';
 import PracticeAnalyticsPage from './pages/PracticeAnalyticsPage';
 import PiLogoMark from './components/PiLogoMark';
+import {
+  PlayStoreBadge,
+  AndroidAppTopBanner,
+  AndroidAppSpotlightSection,
+  AndroidAppInlineStrip,
+} from './components/PlayStoreBadge';
 import { isInstalledPortalApp } from './utils/appMode';
 import {
   BookOpen,
@@ -126,9 +132,9 @@ const FacebookIcon = ({ className = 'h-5 w-5' }) => (
 );
 
 /* ============================================================================
-1. DYNAMIC ASYMMETRIC CANVAS BACKDROP FOR DARK HERO
-   (Auto-pauses when scrolled offscreen for zero wasted CPU)
-   ============================================================================ */
+ * 1. DYNAMIC ASYMMETRIC CANVAS BACKDROP FOR DARK HERO
+ *    (Auto-pauses when scrolled offscreen for zero wasted CPU)
+ * ============================================================================ */
 const HERO_GLYPHS = [
   'π',
   'Σ',
@@ -400,8 +406,8 @@ const HeroMathCanvas = () => {
 };
 
 /* ============================================================================
-2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
-   ============================================================================ */
+ * 2. ASYMMETRIC ORGANIC MATH BACKDROP FOR LIGHT SECTIONS
+ * ============================================================================ */
 const ORGANIC_VARIANTS = {
   method: {
     blobA: 'top-[-12%] left-[-8%] bg-sky-200/45',
@@ -513,8 +519,8 @@ const OrganicMathBackdrop = ({ variant = 'method' }) => {
 };
 
 /* ============================================================================
-3. ANIMATED STUDY HUB BANNER BACKDROP
-   ============================================================================ */
+ * 3. ANIMATED STUDY HUB BANNER BACKDROP
+ * ============================================================================ */
 const BannerMathBackdrop = () => (
   <svg
     className="absolute inset-0 w-full h-full pointer-events-none select-none"
@@ -560,8 +566,8 @@ const BannerMathBackdrop = () => (
 );
 
 /* ============================================================================
-4. MINI HALF-ADDER CIRCUIT PREVIEW SVG FOR LOGIC LAB PRODUCT SHOWCASE
-   ============================================================================ */
+ * 4. MINI HALF-ADDER CIRCUIT PREVIEW SVG FOR LOGIC LAB PRODUCT SHOWCASE
+ * ============================================================================ */
 const LogicLabPreviewSvg = () => (
   <svg
     viewBox="0 0 460 220"
@@ -1074,8 +1080,9 @@ const App = () => {
         />
       )}
 
-      {/* Sticky Navbar */}
+      {/* Sticky Navbar (+ Smart Android-Only Top App Banner stacked cleanly above it) */}
       <nav className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-b border-gray-200/80 z-50 shadow-sm">
+        <AndroidAppTopBanner />
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16 sm:h-20 items-center gap-2">
             {/* Logo area — shrinks cleanly on narrow phones so hamburger stays visible */}
@@ -1209,7 +1216,7 @@ const App = () => {
           <>
             <div
               onClick={closeMenu}
-              className="fixed inset-0 top-16 bg-black/30 backdrop-blur-[1px] md:hidden z-40"
+              className="fixed inset-0 bg-black/30 backdrop-blur-[1px] md:hidden z-40"
               aria-hidden="true"
             />
             <div className="relative z-50 md:hidden bg-white border-t border-gray-100 shadow-xl px-4 pt-3 pb-5 space-y-1.5 max-h-[85vh] overflow-y-auto">
@@ -1303,6 +1310,9 @@ const App = () => {
               <a href="#contact" onClick={closeMenu} className="block px-3.5 py-2.5 text-base font-medium text-gray-700 hover:text-blue-700 hover:bg-gray-50 rounded-lg">
                 Contact &amp; Location
               </a>
+              <div className="pt-1.5">
+                <AndroidAppInlineStrip variant="light" />
+              </div>
               <div className="pt-2 grid grid-cols-2 gap-2.5">
                 <a
                   href="#enroll"
@@ -1333,7 +1343,7 @@ const App = () => {
       {/* Hero Section (Dynamic 60fps Canvas Backdrop) */}
       <section
         id="home"
-        className="relative pt-24 pb-14 sm:pt-32 sm:pb-20 lg:pt-40 lg:pb-28 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950"
+        className="relative pt-28 pb-14 sm:pt-32 sm:pb-20 lg:pt-40 lg:pb-28 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950"
       >
         <HeroMathCanvas />
         <div className="sm:hidden absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_30%,rgba(15,23,42,0.55),transparent_80%)] z-0 pointer-events-none" />
@@ -1387,6 +1397,17 @@ const App = () => {
                   <LayoutDashboard className="h-5 w-5 text-sky-300" />
                   <span>Student Portal</span>
                   <ArrowUpRight className="h-4 w-4 text-sky-300" />
+                </a>
+              </div>
+
+              {/* Secondary Google Play Store App Badge */}
+              <div className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-3">
+                <PlayStoreBadge size="md" />
+                <a
+                  href="#android-app"
+                  className="text-xs font-semibold text-sky-200/90 hover:text-white transition-colors"
+                >
+                  Free Android App • Notes, PYQs &amp; MCQs
                 </a>
               </div>
             </div>
@@ -2112,6 +2133,9 @@ const App = () => {
         </div>
       </section>
 
+      {/* Dedicated Google Play Android App Spotlight Section (with Desktop QR Code) */}
+      <AndroidAppSpotlightSection />
+
       {/* Enrollment Inquiry Section */}
       <section id="enroll" className="relative py-16 sm:py-22 bg-blue-50/70 overflow-hidden">
         <OrganicMathBackdrop variant="enroll" />
@@ -2493,6 +2517,7 @@ const App = () => {
                     Calculus Lab (Free)
                   </a>
                 </li>
+                <li><a href="#android-app" className="text-emerald-300 hover:text-white font-semibold transition-colors">Android App</a></li>
                 <li><a href="#results" className="hover:text-white transition-colors">Results</a></li>
                 <li>
                   <a
@@ -2516,7 +2541,7 @@ const App = () => {
               <h4 className="text-xs font-bold uppercase tracking-widest text-sky-400 mb-3.5">
                 Connect With Us
               </h4>
-              <div className="flex items-center gap-3 mb-3.5">
+              <div className="flex items-center gap-3 mb-4">
                 <a
                   href="https://www.instagram.com/piandpixelscs/"
                   target="_blank"
@@ -2551,6 +2576,9 @@ const App = () => {
                 >
                   <Mail className="h-5 w-5" />
                 </a>
+              </div>
+              <div className="mb-3.5">
+                <PlayStoreBadge size="sm" />
               </div>
               <p className="text-xs text-gray-400">
                 Indradeep, Pincol, Shyamnagar, West Bengal

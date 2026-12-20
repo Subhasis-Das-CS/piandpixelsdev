@@ -6,6 +6,7 @@ export const STATIC_PYQ_PAPERS = [
   {
     "id": "class-10-2023",
     "classId": "class-10",
+    "paperKind": "pyq",
     "year": 2023,
     "board": "ICSE",
     "examTitle": "ICSE 2023 BOARD EXAMINATION",
@@ -51,14 +52,14 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 1,
                 "solution": {
                   "answer": "(b) Inheritance",
-                  "explanation": "Inheritance allows a subclass (derived class) to acquire the data members and member methods of a superclass (base class) using the extends keyword."
+                  "explanation": "Inheritance allows a subclass (derived class) to acquire the data members and member methods of a superclass (base class) using the `extends` keyword."
                 }
               },
               {
                 "id": "icse2023-q1-2",
                 "label": "(ii)",
                 "marks": 1,
-                "prompt": "Identify the type of operator &&:",
+                "prompt": "Identify the type of operator `&&`:",
                 "options": [
                   "ternary",
                   "unary",
@@ -68,14 +69,14 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 2,
                 "solution": {
                   "answer": "(c) logical",
-                  "explanation": "&& is the Logical AND operator. It combines two boolean conditions and evaluates to true only when both operands are true."
+                  "explanation": "`&&` is the Logical AND operator. It combines two boolean conditions and evaluates to `true` only when both operands are `true`."
                 }
               },
               {
                 "id": "icse2023-q1-3",
                 "label": "(iii)",
                 "marks": 1,
-                "prompt": "The Scanner class method used to accept words with space:",
+                "prompt": "The `Scanner` class method used to accept words with space:",
                 "options": [
                   "next()",
                   "nextLine()",
@@ -84,8 +85,8 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 1,
                 "solution": {
-                  "answer": "(b) nextLine()",
-                  "explanation": "next() stops reading at the first whitespace, whereas nextLine() reads an entire line of text including spaces until the Enter key."
+                  "answer": "(b) `nextLine()`",
+                  "explanation": "`next()` stops reading at the first whitespace, whereas `nextLine()` reads an entire line of text including spaces until the Enter key."
                 }
               },
               {
@@ -101,15 +102,15 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 2,
                 "solution": {
-                  "answer": "(c) import",
-                  "explanation": "The import keyword (e.g., import java.util.Scanner;) brings classes from a package into a Java program."
+                  "answer": "(c) `import`",
+                  "explanation": "The `import` keyword (e.g., `import java.util.Scanner;`) brings classes from a package into a Java program."
                 }
               },
               {
                 "id": "icse2023-q1-5",
                 "label": "(v)",
                 "marks": 1,
-                "prompt": "What value will Math.sqrt(Math.ceil(15.3)) return?",
+                "prompt": "What value will `Math.sqrt(Math.ceil(15.3))` return?",
                 "options": [
                   "16.0",
                   "16",
@@ -118,15 +119,15 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 2,
                 "solution": {
-                  "answer": "(c) 4.0",
-                  "explanation": "Math.ceil(15.3) returns 16.0 (double), and Math.sqrt(16.0) returns 4.0 (double)."
+                  "answer": "(c) `4.0`",
+                  "explanation": "`Math.ceil(15.3)` returns `16.0` (`double`), and `Math.sqrt(16.0)` returns `4.0` (`double`)."
                 }
               },
               {
                 "id": "icse2023-q1-6",
                 "label": "(vi)",
                 "marks": 1,
-                "prompt": "The absence of which statement leads to fall through situation in switch case statement?",
+                "prompt": "The absence of which statement leads to fall through situation in `switch` case statement?",
                 "options": [
                   "continue",
                   "break",
@@ -135,8 +136,8 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 1,
                 "solution": {
-                  "answer": "(b) break",
-                  "explanation": "Without a break statement at the end of a case block, execution 'falls through' into the subsequent case blocks unconditionally."
+                  "answer": "(b) `break`",
+                  "explanation": "Without a `break` statement at the end of a `case` block, execution 'falls through' into the subsequent `case` blocks unconditionally."
                 }
               },
               {
@@ -154,14 +155,14 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 1,
                 "solution": {
                   "answer": "(b) infinite",
-                  "explanation": "i takes the odd values 5, 3, 1, -1, -3, -5... and NEVER equals 0, so i != 0 stays true forever (until integer overflow)."
+                  "explanation": "`i` takes the odd values `5, 3, 1, -1, -3, -5...` and NEVER equals `0`, so `i != 0` stays `true` forever (until integer overflow)."
                 }
               },
               {
                 "id": "icse2023-q1-8",
                 "label": "(viii)",
                 "marks": 1,
-                "prompt": "Write a method prototype name check() which takes an integer argument and returns a char:",
+                "prompt": "Write a method prototype name `check()` which takes an integer argument and returns a `char`:",
                 "options": [
                   "char check()",
                   "void check(int x)",
@@ -170,8 +171,8 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 3,
                 "solution": {
-                  "answer": "(d) char check(int x)",
-                  "explanation": "A valid method prototype specifies return type (char), method name (check), and parameter list ((int x))."
+                  "answer": "(d) `char check(int x)`",
+                  "explanation": "A valid method prototype specifies return type (`char`), method name (`check`), and parameter list (`(int x)`)."
                 }
               },
               {
@@ -205,15 +206,15 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 1,
                 "solution": {
-                  "answer": "(b) 20 22",
-                  "explanation": "a = 20 and b = 22. The expression a + \" \" + b performs string concatenation with a space in between, printing 20 22."
+                  "answer": "(b) `20 22`",
+                  "explanation": "`a = 20` and `b = 22`. The expression `a + \" \" + b` performs string concatenation with a space in between, printing `20 22`."
                 }
               },
               {
                 "id": "icse2023-q1-11",
                 "label": "(xi)",
                 "marks": 1,
-                "prompt": "The String class method to join two strings is:",
+                "prompt": "The `String` class method to join two strings is:",
                 "options": [
                   "concat(String)",
                   "<string>.joint(string)",
@@ -222,15 +223,15 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 0,
                 "solution": {
-                  "answer": "(a) concat(String)",
-                  "explanation": "Java's String class provides s1.concat(String s2) to concatenate s2 to the end of s1 (Java method names are case-sensitive)."
+                  "answer": "(a) `concat(String)`",
+                  "explanation": "Java's `String` class provides `s1.concat(String s2)` to concatenate `s2` to the end of `s1` (Java method names are case-sensitive)."
                 }
               },
               {
                 "id": "icse2023-q1-12",
                 "label": "(xii)",
                 "marks": 1,
-                "prompt": "The output of the function \"COMPOSITION\".substring(3, 6):",
+                "prompt": "The output of the function `\"COMPOSITION\".substring(3, 6)`:",
                 "options": [
                   "POSI",
                   "POS",
@@ -239,15 +240,15 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 1,
                 "solution": {
-                  "answer": "(b) POS",
-                  "explanation": "substring(3, 6) extracts characters at indices 3 ('P'), 4 ('O'), and 5 ('S') — stopping before index 6 → \"POS\"."
+                  "answer": "(b) `POS`",
+                  "explanation": "`substring(3, 6)` extracts characters at indices `3` (`'P'`), `4` (`'O'`), and `5` (`'S'`) — stopping before index `6` → `\"POS\"`."
                 }
               },
               {
                 "id": "icse2023-q1-13",
                 "label": "(xiii)",
                 "marks": 1,
-                "prompt": "int x = (int) 32.8; is an example of __________ typecasting.",
+                "prompt": "`int x = (int) 32.8;` is an example of __________ typecasting.",
                 "options": [
                   "implicit",
                   "automatic",
@@ -257,7 +258,7 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 2,
                 "solution": {
                   "answer": "(c) explicit",
-                  "explanation": "Narrowing a double (32.8) to an int requires the programmer to manually write the cast operator (int), which is explicit typecasting."
+                  "explanation": "Narrowing a `double` (`32.8`) to an `int` requires the programmer to manually write the cast operator `(int)`, which is explicit typecasting."
                 }
               },
               {
@@ -274,7 +275,7 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 3,
                 "solution": {
                   "answer": "(d) java byte code",
-                  "explanation": "The Java compiler (javac) translates .java source code into platform-independent Java Bytecode (.class file)."
+                  "explanation": "The Java compiler (`javac`) translates `.java` source code into platform-independent Java Bytecode (`.class` file)."
                 }
               },
               {
@@ -298,7 +299,7 @@ export const STATIC_PYQ_PAPERS = [
                 "id": "icse2023-q1-16",
                 "label": "(xvi)",
                 "marks": 1,
-                "prompt": "Consider the following program segment and select the output of the same when n = 10:",
+                "prompt": "Consider the following program segment and select the output of the same when `n = 10`:",
                 "code": "switch(n) {\n    case 10 : System.out.println(n * 2);\n    case 4  : System.out.println(n * 4); break;\n    default : System.out.println(n);\n}",
                 "options": [
                   "20\n40",
@@ -308,8 +309,8 @@ export const STATIC_PYQ_PAPERS = [
                 ],
                 "correctOptionIndex": 0,
                 "solution": {
-                  "answer": "(a) 20 (next line) 40",
-                  "explanation": "case 10 matches and prints 20. Since there is no break, it falls through into case 4 and prints 40 on the next line, then exits on break."
+                  "answer": "(a) `20` (next line) `40`",
+                  "explanation": "`case 10` matches and prints `20`. Since there is no `break`, it falls through into `case 4` and prints `40` on the next line, then exits on `break`."
                 }
               },
               {
@@ -350,7 +351,7 @@ export const STATIC_PYQ_PAPERS = [
                 "id": "icse2023-q1-19",
                 "label": "(xix)",
                 "marks": 1,
-                "prompt": "The number of bits occupied by the value 'a' are:",
+                "prompt": "The number of bits occupied by the value `'a'` are:",
                 "options": [
                   "1 bit",
                   "2 bits",
@@ -360,7 +361,7 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 3,
                 "solution": {
                   "answer": "(d) 16 bits",
-                  "explanation": "'a' is a char literal. Java uses 16-bit Unicode (2 bytes = 16 bits) for every char value."
+                  "explanation": "`'a'` is a `char` literal. Java uses 16-bit Unicode (2 bytes = 16 bits) for every `char` value."
                 }
               },
               {
@@ -377,7 +378,7 @@ export const STATIC_PYQ_PAPERS = [
                 "correctOptionIndex": 0,
                 "solution": {
                   "answer": "(a) Static method",
-                  "explanation": "A static (class) method belongs to the class itself and can be invoked using the class name without creating an object instance."
+                  "explanation": "A `static` (class) method belongs to the class itself and can be invoked using the class name without creating an object instance."
                 }
               }
             ]
@@ -394,48 +395,48 @@ export const STATIC_PYQ_PAPERS = [
                 "marks": 2,
                 "prompt": "Write the Java expression for $(a + b)^x$.",
                 "solution": {
-                  "answer": "Math.pow(a + b, x)",
-                  "explanation": "Math.pow(base, exponent) computes base raised to the power exponent in Java."
+                  "answer": "`Math.pow(a + b, x)`",
+                  "explanation": "`Math.pow(base, exponent)` computes `base` raised to the power `exponent` in Java."
                 }
               },
               {
                 "id": "icse2023-q2-2",
                 "label": "(ii)",
                 "marks": 2,
-                "prompt": "Evaluate the expression when the value of x = 4:",
+                "prompt": "Evaluate the expression when the value of `x = 4`:",
                 "code": "x *= --x + x++ + x;",
                 "solution": {
-                  "answer": "x = 40",
-                  "explanation": "x *= expr expands to x = x * (expr) where the initial x = 4 is saved on the LHS.\n• --x decrements x to 3 → uses 3\n• x++ uses 3, then increments x to 4\n• x uses 4\nRHS = 3 + 3 + 4 = 10.\nTherefore, x = 4 * 10 = 40."
+                  "answer": "`x = 40`",
+                  "explanation": "`x *= expr` expands to `x = x * (expr)` where the initial `x = 4` is saved on the LHS.\n• `--x` decrements `x` to `3` → uses `3`\n• `x++` uses `3`, then increments `x` to `4`\n• `x` uses `4`\nRHS = `3 + 3 + 4 = 10`.\nTherefore, `x = 4 * 10 = 40`."
                 }
               },
               {
                 "id": "icse2023-q2-3",
                 "label": "(iii)",
                 "marks": 2,
-                "prompt": "Convert the following do...while loop to for loop:",
+                "prompt": "Convert the following `do...while` loop to `for` loop:",
                 "code": "int x = 10;\ndo {\n    x--;\n    System.out.print(x);\n} while (x >= 1);",
                 "solution": {
                   "codeTitle": "Equivalent for Loop",
                   "code": "for (int x = 9; x >= 0; x--) {\n    System.out.print(x);\n}",
-                  "explanation": "The do...while loop decrements x before printing, printing 9876543210 and terminating when x becomes 0. Starting the for loop at x = 9 down to x >= 0 produces the exact same output."
+                  "explanation": "The `do...while` loop decrements `x` before printing, printing `9876543210` and terminating when `x` becomes `0`. Starting the `for` loop at `x = 9` down to `x >= 0` produces the exact same output."
                 }
               },
               {
                 "id": "icse2023-q2-4",
                 "label": "(iv)",
                 "marks": 2,
-                "prompt": "Give the output of the following Character class methods:\n(a) Character.toUpperCase('a')\n(b) Character.isLetterOrDigit('#')",
+                "prompt": "Give the output of the following `Character` class methods:\n(a) `Character.toUpperCase('a')`\n(b) `Character.isLetterOrDigit('#')`",
                 "solution": {
-                  "answer": "(a) A\n(b) false",
-                  "explanation": "toUpperCase('a') returns 'A'. '#' is a special symbol (neither a letter nor a digit), so isLetterOrDigit('#') returns false."
+                  "answer": "(a) `A`\n(b) `false`",
+                  "explanation": "`toUpperCase('a')` returns `'A'`. `'#'` is a special symbol (neither a letter nor a digit), so `isLetterOrDigit('#')` returns `false`."
                 }
               },
               {
                 "id": "icse2023-q2-5",
                 "label": "(v)",
                 "marks": 2,
-                "prompt": "Rewrite the following code using the if-else statement:",
+                "prompt": "Rewrite the following code using the `if-else` statement:",
                 "code": "int m = 400;\ndouble ch = (m > 300) ? (m / 10.0) * 2 : (m / 20.0) - 2;",
                 "solution": {
                   "codeTitle": "Equivalent if-else Statement",
@@ -449,29 +450,29 @@ export const STATIC_PYQ_PAPERS = [
                 "prompt": "Give the output of the following program segment:",
                 "code": "int n = 4279;\nint d;\nwhile (n > 0) {\n    d = n % 10;\n    System.out.println(d);\n    n = n / 100;\n}",
                 "solution": {
-                  "answer": "9\n2",
-                  "explanation": "Iteration 1: d = 4279 % 10 = 9 (prints 9), n = 4279 / 100 = 42.\nIteration 2: d = 42 % 10 = 2 (prints 2), n = 42 / 100 = 0.\nLoop ends since n is no longer > 0."
+                  "answer": "`9`\n`2`",
+                  "explanation": "Iteration 1: `d = 4279 % 10 = 9` (prints `9`), `n = 4279 / 100 = 42`.\nIteration 2: `d = 42 % 10 = 2` (prints `2`), `n = 42 / 100 = 0`.\nLoop ends since `n` is no longer `> 0`."
                 }
               },
               {
                 "id": "icse2023-q2-7",
                 "label": "(vii)",
                 "marks": 2,
-                "prompt": "Give the output of the following String class methods:\n(a) \"COMMENCEMENT\".lastIndexOf('M')\n(b) \"devote\".compareTo(\"DEVOTE\")",
+                "prompt": "Give the output of the following `String` class methods:\n(a) `\"COMMENCEMENT\".lastIndexOf('M')`\n(b) `\"devote\".compareTo(\"DEVOTE\")`",
                 "solution": {
-                  "answer": "(a) 8\n(b) 32",
-                  "explanation": "(a) Indexing from 0: C(0) O(1) M(2) M(3) E(4) N(5) C(6) E(7) M(8) E(9) N(10) T(11) → last 'M' is at index 8.\n(b) First differing characters are 'd' (ASCII 100) and 'D' (ASCII 68) → 100 - 68 = 32."
+                  "answer": "(a) `8`\n(b) `32`",
+                  "explanation": "(a) Indexing from 0: `C(0) O(1) M(2) M(3) E(4) N(5) C(6) E(7) M(8) E(9) N(10) T(11)` → last `'M'` is at index `8`.\n(b) First differing characters are `'d'` (ASCII `100`) and `'D'` (ASCII `68`) → `100 - 68 = 32`."
                 }
               },
               {
                 "id": "icse2023-q2-8",
                 "label": "(viii)",
                 "marks": 2,
-                "prompt": "Consider the given array and answer the questions given below:\n(a) What is the length of the array?\n(b) What is the value in x[4]?",
+                "prompt": "Consider the given array and answer the questions given below:\n(a) What is the length of the array?\n(b) What is the value in `x[4]`?",
                 "code": "int x[] = {4, 7, 9, 66, 72, 0, 16};",
                 "solution": {
-                  "answer": "(a) 7\n(b) 72",
-                  "explanation": "There are 7 elements in total. Counting 0-indexed: x[0]=4, x[1]=7, x[2]=9, x[3]=66, x[4]=72."
+                  "answer": "(a) `7`\n(b) `72`",
+                  "explanation": "There are 7 elements in total. Counting 0-indexed: `x[0]=4, x[1]=7, x[2]=9, x[3]=66, x[4]=72`."
                 }
               },
               {
@@ -487,11 +488,11 @@ export const STATIC_PYQ_PAPERS = [
                 "id": "icse2023-q2-10",
                 "label": "(x)",
                 "marks": 2,
-                "prompt": "Write the value of n after execution:",
+                "prompt": "Write the value of `n` after execution:",
                 "code": "char ch = 'd';\nint n = ch + 5;",
                 "solution": {
-                  "answer": "n = 105",
-                  "explanation": "ASCII value of 'a' is 97, so 'd' = 100. Adding 5 gives n = 100 + 5 = 105."
+                  "answer": "`n = 105`",
+                  "explanation": "ASCII value of `'a'` is `97`, so `'d'` = `100`. Adding `5` gives `n = 100 + 5 = 105`."
                 }
               }
             ]
@@ -510,7 +511,7 @@ export const STATIC_PYQ_PAPERS = [
             "number": 3,
             "heading": "Question 3",
             "marks": 15,
-            "prompt": "Design a class with the following specifications:\nClass name: Student\n\nMember variables:\n• name – name of student\n• age – age of student\n• mks – marks obtained\n• stream – stream allocated\n(Declare the variables using appropriate data types)\n\nMember methods:\n• void accept() – Accept name, age and marks using methods of Scanner class.\n• void allocation() – Allocate the stream as per the table below.\n• void print() – Display student name, age, mks and stream allocated.\n\nCall all the above methods in main method using an object.",
+            "prompt": "Design a class with the following specifications:\n**Class name:** `Student`\n\n**Member variables:**\n• `name` – name of student\n• `age` – age of student\n• `mks` – marks obtained\n• `stream` – stream allocated\n*(Declare the variables using appropriate data types)*\n\n**Member methods:**\n• `void accept()` – Accept name, age and marks using methods of `Scanner` class.\n• `void allocation()` – Allocate the stream as per the table below.\n• `void print()` – Display student name, age, mks and stream allocated.\n\nCall all the above methods in `main` method using an object.",
             "table": {
               "headers": [
                 "mks",
@@ -600,7 +601,7 @@ export const STATIC_PYQ_PAPERS = [
             "number": 5,
             "heading": "Question 5",
             "marks": 15,
-            "prompt": "Define a class to overload the function print as follows:\n\n1. void print() — to print the following format:\n1 1 1 1\n2 2 2 2\n3 3 3 3\n4 4 4 4\n5 5 5 5\n\n2. void print(int n) — To check whether the number is a lead number. A lead number is the one whose sum of even digits is equal to sum of odd digits.\ne.g. 3669 → odd digits sum = 3 + 9 = 12, even digits sum = 6 + 6 = 12 → 3669 is a lead number.",
+            "prompt": "Define a class to overload the function `print` as follows:\n\n1. `void print()` — to print the following format:\n```\n1 1 1 1\n2 2 2 2\n3 3 3 3\n4 4 4 4\n5 5 5 5\n```\n\n2. `void print(int n)` — To check whether the number is a **lead number**. A lead number is the one whose sum of even digits is equal to sum of odd digits.\ne.g. `3669` → odd digits sum = `3 + 9 = 12`, even digits sum = `6 + 6 = 12` → `3669` is a lead number.",
             "solution": {
               "codeTitle": "OverloadPrint.java",
               "code": "import java.util.Scanner;\n\npublic class OverloadPrint {\n    void print() {\n        for (int i = 1; i <= 5; i++) {\n            for (int j = 1; j <= 4; j++) {\n                System.out.print(i + \" \");\n            }\n            System.out.println();\n        }\n    }\n\n    void print(int n) {\n        int temp = Math.abs(n);\n        int evenSum = 0, oddSum = 0;\n\n        while (temp > 0) {\n            int d = temp % 10;\n            if (d % 2 == 0)\n                evenSum += d;\n            else\n                oddSum += d;\n            temp /= 10;\n        }\n\n        if (evenSum == oddSum)\n            System.out.println(n + \" is a Lead Number.\");\n        else\n            System.out.println(n + \" is NOT a Lead Number.\");\n    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        OverloadPrint obj = new OverloadPrint();\n        obj.print();\n        System.out.print(\"Enter a number to check Lead Number: \");\n        int num = sc.nextInt();\n        obj.print(num);\n    }\n}",
@@ -633,7 +634,7 @@ export const STATIC_PYQ_PAPERS = [
             "number": 6,
             "heading": "Question 6",
             "marks": 15,
-            "prompt": "Define a class to accept a String and print the number of digits, alphabets and special characters in the string.\n\nExample:\nS = \"KAPILDEV@83\"\nOutput:\nNumber of digits – 2\nNumber of Alphabets – 8\nNumber of Special characters – 1",
+            "prompt": "Define a class to accept a `String` and print the number of digits, alphabets and special characters in the string.\n\n**Example:**\n`S = \"KAPILDEV@83\"`\n**Output:**\nNumber of digits – 2\nNumber of Alphabets – 8\nNumber of Special characters – 1",
             "solution": {
               "codeTitle": "CharCount.java",
               "code": "import java.util.Scanner;\n\npublic class CharCount {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.print(\"Enter a string: \");\n        String s = sc.nextLine();\n\n        int digits = 0, alphabets = 0, special = 0;\n\n        for (int i = 0; i < s.length(); i++) {\n            char ch = s.charAt(i);\n            if (Character.isDigit(ch))\n                digits++;\n            else if (Character.isLetter(ch))\n                alphabets++;\n            else\n                special++;\n        }\n\n        System.out.println(\"Number of digits - \" + digits);\n        System.out.println(\"Number of Alphabets - \" + alphabets);\n        System.out.println(\"Number of Special characters - \" + special);\n    }\n}",
@@ -666,7 +667,7 @@ export const STATIC_PYQ_PAPERS = [
             "number": 7,
             "heading": "Question 7",
             "marks": 15,
-            "prompt": "Define a class to accept values into an array of double data type of size 20. Accept a double value from user and search in the array using linear search method. If value is found display message \"Found\" with its position where it is present in the array. Otherwise display message \"not found\".",
+            "prompt": "Define a class to accept values into an array of `double` data type of size 20. Accept a `double` value from user and search in the array using linear search method. If value is found display message `\"Found\"` with its position where it is present in the array. Otherwise display message `\"not found\"`.",
             "solution": {
               "codeTitle": "LinearSearchDouble.java",
               "code": "import java.util.Scanner;\n\npublic class LinearSearchDouble {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        double[] arr = new double[20];\n\n        System.out.println(\"Enter 20 double values:\");\n        for (int i = 0; i < 20; i++) {\n            arr[i] = sc.nextDouble();\n        }\n\n        System.out.print(\"Enter the double value to search: \");\n        double key = sc.nextDouble();\n\n        int pos = -1;\n        for (int i = 0; i < 20; i++) {\n            if (arr[i] == key) {\n                pos = i;\n                break;\n            }\n        }\n\n        if (pos != -1)\n            System.out.println(\"Found at position: \" + (pos + 1) + \" (index \" + pos + \")\");\n        else\n            System.out.println(\"not found\");\n    }\n}",
@@ -699,7 +700,7 @@ export const STATIC_PYQ_PAPERS = [
             "number": 8,
             "heading": "Question 8",
             "marks": 15,
-            "prompt": "Define a class to accept values in integer array of size 10. Find sum of one digit number and sum of two digit numbers entered. Display them separately.\n\nExample:\nInput: a[] = {2, 12, 4, 9, 18, 25, 3, 32, 20, 1}\nOutput:\nSum of one digit numbers : 19\nSum of two digit numbers : 107",
+            "prompt": "Define a class to accept values in integer array of size 10. Find sum of one digit number and sum of two digit numbers entered. Display them separately.\n\n**Example:**\nInput: `a[] = {2, 12, 4, 9, 18, 25, 3, 32, 20, 1}`\n**Output:**\nSum of one digit numbers : 19\nSum of two digit numbers : 107",
             "solution": {
               "codeTitle": "DigitSumArray.java",
               "code": "import java.util.Scanner;\n\npublic class DigitSumArray {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int[] a = new int[10];\n        int oneDigitSum = 0, twoDigitSum = 0;\n\n        System.out.println(\"Enter 10 integers:\");\n        for (int i = 0; i < 10; i++) {\n            a[i] = sc.nextInt();\n            int absVal = Math.abs(a[i]);\n            if (absVal >= 0 && absVal <= 9)\n                oneDigitSum += a[i];\n            else if (absVal >= 10 && absVal <= 99)\n                twoDigitSum += a[i];\n        }\n\n        System.out.println(\"Sum of one digit numbers : \" + oneDigitSum);\n        System.out.println(\"Sum of two digit numbers : \" + twoDigitSum);\n    }\n}",
