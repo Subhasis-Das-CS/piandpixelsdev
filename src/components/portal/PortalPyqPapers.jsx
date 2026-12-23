@@ -184,7 +184,7 @@ const PortalPyqPapers = ({
   const renderSolutionPanel = (solution, solKey) => {
     if (!solution) return null;
     return (
-      <div className="mt-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3 text-sm">
+      <div className="mt-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 sm:p-4 space-y-3 text-sm min-w-0 max-w-full">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -193,34 +193,47 @@ const PortalPyqPapers = ({
         </div>
 
         {solution.answer && (
-          <div className="font-semibold text-gray-900 text-sm leading-relaxed">
+          <div className="font-semibold text-gray-900 text-sm leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
             <MathText text={solution.answer} />
           </div>
         )}
 
         {solution.explanation && (
-          <div className="text-xs sm:text-sm text-gray-700 leading-relaxed">
+          <div className="text-xs sm:text-sm text-gray-700 leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
             <MathText text={solution.explanation} />
           </div>
         )}
 
         {solution.math && (
-          <MathBlock
-            label={solution.mathLabel || 'Working / Derivation'}
-            latex={solution.math}
-          />
+          <div className="min-w-0 max-w-full overflow-x-auto">
+            <MathBlock
+              label={solution.mathLabel || 'Working / Derivation'}
+              latex={solution.math}
+            />
+          </div>
         )}
 
-        {solution.kmap && <KMapBlock kmap={solution.kmap} />}
-        {solution.diagram && <DiagramBlock diagram={solution.diagram} />}
+        {solution.kmap && (
+          <div className="min-w-0 max-w-full overflow-x-auto">
+            <KMapBlock kmap={solution.kmap} />
+          </div>
+        )}
+        {solution.diagram && (
+          <div className="min-w-0 max-w-full overflow-x-auto">
+            <DiagramBlock diagram={solution.diagram} />
+          </div>
+        )}
 
         {solution.table && (
-          <div className="overflow-x-auto rounded-lg border border-emerald-200 bg-white">
+          <div className="w-full max-w-full overflow-x-auto rounded-lg border border-emerald-200 bg-white">
             <table className="min-w-full divide-y divide-gray-200 text-xs">
               <thead className="bg-emerald-100/70 text-emerald-950">
                 <tr>
                   {(solution.table.headers || []).map((h, hi) => (
-                    <th key={hi} className="px-3 py-2 text-left font-extrabold">
+                    <th
+                      key={hi}
+                      className="px-3 py-2 text-left font-extrabold break-words [overflow-wrap:anywhere]"
+                    >
                       <MathText text={h} />
                     </th>
                   ))}
@@ -230,7 +243,10 @@ const PortalPyqPapers = ({
                 {(solution.table.rows || []).map((row, ri) => (
                   <tr key={ri}>
                     {row.map((cell, ci) => (
-                      <td key={ci} className="px-3 py-2 text-gray-800">
+                      <td
+                        key={ci}
+                        className="px-3 py-2 text-gray-800 break-words [overflow-wrap:anywhere]"
+                      >
                         <MathText text={cell} />
                       </td>
                     ))}
@@ -242,15 +258,15 @@ const PortalPyqPapers = ({
         )}
 
         {solution.code && (
-          <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xs">
+          <div className="w-full max-w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-xs">
             <div className="px-3.5 py-2 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-bold text-sky-300">
+              <span className="font-mono text-xs font-bold text-sky-300 truncate">
                 {solution.codeTitle || 'Java Solution'}
               </span>
               <button
                 type="button"
                 onClick={() => handleCopyCode(solution.code, solKey)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold print:hidden"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold print:hidden"
               >
                 {copiedKey === solKey ? (
                   <>
@@ -263,18 +279,18 @@ const PortalPyqPapers = ({
                 )}
               </button>
             </div>
-            <pre className="p-3.5 text-xs sm:text-[13px] font-mono text-blue-100 overflow-x-auto leading-relaxed">
-              <code>{solution.code}</code>
+            <pre className="w-full max-w-full p-3.5 text-xs sm:text-[13px] font-mono text-blue-100 overflow-x-auto leading-relaxed">
+              <code className="block whitespace-pre">{solution.code}</code>
             </pre>
           </div>
         )}
 
         {Array.isArray(solution.vdt) && solution.vdt.length > 0 && (
-          <div className="space-y-1.5 pt-1">
+          <div className="space-y-1.5 pt-1 min-w-0">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-900">
               Variable Description Table (VDT)
             </p>
-            <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+            <div className="w-full max-w-full overflow-x-auto rounded-lg border border-gray-200 bg-white">
               <table className="min-w-full divide-y divide-gray-200 text-xs">
                 <thead className="bg-blue-50 text-blue-950">
                   <tr>
@@ -286,11 +302,15 @@ const PortalPyqPapers = ({
                 <tbody className="divide-y divide-gray-100">
                   {solution.vdt.map((row, vi) => (
                     <tr key={vi}>
-                      <td className="px-3 py-1.5 font-mono font-bold text-blue-900">
+                      <td className="px-3 py-1.5 font-mono font-bold text-blue-900 break-words">
                         {row.name}
                       </td>
-                      <td className="px-3 py-1.5 font-mono text-gray-700">{row.type}</td>
-                      <td className="px-3 py-1.5 text-gray-700">{row.purpose}</td>
+                      <td className="px-3 py-1.5 font-mono text-gray-700 whitespace-nowrap">
+                        {row.type}
+                      </td>
+                      <td className="px-3 py-1.5 text-gray-700 break-words [overflow-wrap:anywhere]">
+                        {row.purpose}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -303,15 +323,15 @@ const PortalPyqPapers = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       {/* Top Paper Selector & Exam Controls Bar */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-sm space-y-4 print:hidden">
+      <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-sm space-y-4 print:hidden min-w-0">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="h-11 w-11 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
               <FileText className="h-5 w-5 text-blue-700" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
                   {isPyqMode
@@ -549,10 +569,10 @@ const PortalPyqPapers = ({
         </div>
       ) : (
         /* Authentic CISCE Exam Paper Sheet */
-        <article className="bg-white rounded-2xl border-2 border-slate-300 shadow-md overflow-hidden print:border-0 print:shadow-none">
+        <article className="bg-white rounded-2xl border-2 border-slate-300 shadow-md overflow-hidden print:border-0 print:shadow-none min-w-0">
           {/* Official Exam Paper Masthead */}
-          <header className="px-6 sm:px-10 py-7 sm:py-8 border-b-2 border-slate-900 bg-slate-50/70 space-y-5">
-            <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-600 uppercase tracking-wider gap-2">
+          <header className="px-4 sm:px-10 py-6 sm:py-8 border-b-2 border-slate-900 bg-slate-50/70 space-y-5">
+            <div className="flex flex-wrap items-center justify-between text-xs font-mono font-bold text-slate-600 uppercase tracking-wider gap-2">
               <span>{activePaper.paperCode}</span>
               <span className="text-right">{activePaper.examTitle}</span>
             </div>
@@ -574,7 +594,7 @@ const PortalPyqPapers = ({
             </div>
 
             {/* Boxed Reading-Time & Exam Instructions */}
-            <div className="rounded-xl border border-slate-300 bg-white p-4 sm:p-5 space-y-1.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed font-serif">
+            <div className="rounded-xl border border-slate-300 bg-white p-3.5 sm:p-5 space-y-1.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed font-serif">
               {(activePaper.instructions || []).map((line, i) => (
                 <p key={i} className={i === 1 ? 'italic font-semibold text-slate-900' : ''}>
                   {line}
@@ -584,11 +604,11 @@ const PortalPyqPapers = ({
           </header>
 
           {/* Paper Sections */}
-          <div className="px-5 sm:px-10 py-7 sm:py-9 space-y-10">
+          <div className="px-3.5 sm:px-10 py-6 sm:py-9 space-y-8 sm:space-y-10 min-w-0">
             {(activePaper.sections || []).map((sec) => (
-              <section key={sec.id} id={`pyq-sec-${sec.id}`} className="space-y-6 scroll-mt-20">
+              <section key={sec.id} id={`pyq-sec-${sec.id}`} className="space-y-6 scroll-mt-20 min-w-0">
                 {/* Part / Section Banner */}
-                <div className="text-center border-y-2 border-slate-900 py-3 space-y-1 bg-slate-50/70">
+                <div className="text-center border-y-2 border-slate-900 py-3 px-2 space-y-1 bg-slate-50/70">
                   {sec.partLabel && (
                     <p className="text-xs font-extrabold tracking-widest text-blue-900 uppercase">
                       {sec.partLabel}
@@ -608,13 +628,13 @@ const PortalPyqPapers = ({
                 </div>
 
                 {sec.note && (
-                  <div className="rounded-xl bg-amber-50/70 border border-amber-200 px-4 py-3 text-xs sm:text-[13px] text-amber-950 italic leading-relaxed">
+                  <div className="rounded-xl bg-amber-50/70 border border-amber-200 px-3.5 sm:px-4 py-3 text-xs sm:text-[13px] text-amber-950 italic leading-relaxed break-words">
                     {sec.note}
                   </div>
                 )}
 
                 {/* Questions inside this Section */}
-                <div className="space-y-8">
+                <div className="space-y-6 sm:space-y-8 min-w-0">
                   {(sec.questions || []).map((q) => {
                     const hasSub = Array.isArray(q.subQuestions) && q.subQuestions.length > 0;
                     const qSolKey = `${activePaper.id}:${q.id}`;
@@ -623,15 +643,15 @@ const PortalPyqPapers = ({
                     return (
                       <div
                         key={q.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xs"
+                        className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-6 space-y-4 shadow-2xs min-w-0 max-w-full"
                       >
-                        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                          <div>
+                        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 min-w-0">
+                          <div className="min-w-0 flex-1">
                             <h3 className="text-base sm:text-lg font-black text-slate-950 font-serif">
                               {q.heading}
                             </h3>
                             {q.instruction && (
-                              <p className="text-xs sm:text-sm text-slate-600 mt-1 italic">
+                              <p className="text-xs sm:text-sm text-slate-600 mt-1 italic break-words">
                                 {q.instruction}
                               </p>
                             )}
@@ -644,24 +664,27 @@ const PortalPyqPapers = ({
                         </div>
 
                         {q.prompt && (
-                          <div className="text-sm sm:text-[15px] text-slate-800 leading-relaxed">
+                          <div className="text-sm sm:text-[15px] text-slate-800 leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
                             <MathText text={q.prompt} />
                           </div>
                         )}
 
                         {q.code && (
-                          <pre className="p-3.5 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] overflow-x-auto leading-relaxed">
-                            <code>{q.code}</code>
+                          <pre className="w-full max-w-full p-3 sm:p-3.5 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] overflow-x-auto leading-relaxed">
+                            <code className="block whitespace-pre">{q.code}</code>
                           </pre>
                         )}
 
                         {q.table && (
-                          <div className="overflow-x-auto rounded-xl border border-slate-200 max-w-xl">
+                          <div className="w-full max-w-xl overflow-x-auto rounded-xl border border-slate-200">
                             <table className="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
                               <thead className="bg-slate-100 text-slate-900">
                                 <tr>
                                   {(q.table.headers || []).map((h, hi) => (
-                                    <th key={hi} className="px-4 py-2 text-left font-extrabold">
+                                    <th
+                                      key={hi}
+                                      className="px-3 sm:px-4 py-2 text-left font-extrabold break-words [overflow-wrap:anywhere]"
+                                    >
                                       <MathText text={h} />
                                     </th>
                                   ))}
@@ -671,7 +694,10 @@ const PortalPyqPapers = ({
                                 {(q.table.rows || []).map((row, ri) => (
                                   <tr key={ri}>
                                     {row.map((cell, ci) => (
-                                      <td key={ci} className="px-4 py-2 text-slate-800">
+                                      <td
+                                        key={ci}
+                                        className="px-3 sm:px-4 py-2 text-slate-800 break-words [overflow-wrap:anywhere]"
+                                      >
                                         <MathText text={cell} />
                                       </td>
                                     ))}
@@ -683,135 +709,155 @@ const PortalPyqPapers = ({
                         )}
 
                         {q.diagram && (
-                          <div data-paper-diagram={`${activePaper.id}:${q.id}`}>
+                          <div
+                            className="min-w-0 max-w-full overflow-x-auto"
+                            data-paper-diagram={`${activePaper.id}:${q.id}`}
+                          >
                             <DiagramBlock diagram={q.diagram} />
                           </div>
                         )}
-                        {q.kmap && <KMapBlock kmap={q.kmap} />}
+                        {q.kmap && (
+                          <div className="min-w-0 max-w-full overflow-x-auto">
+                            <KMapBlock kmap={q.kmap} />
+                          </div>
+                        )}
 
                         {/* Sub-Questions List */}
                         {hasSub && (
-                          <div className="divide-y divide-slate-100">
+                          <div className="divide-y divide-slate-100 min-w-0">
                             {q.subQuestions.map((sq) => {
                               const sqKey = `${activePaper.id}:${sq.id}`;
                               const sqRevealed = Boolean(revealedSolutions[sqKey]);
 
                               return (
-                                <div key={sq.id} className="py-4 first:pt-1 last:pb-1 space-y-2.5">
-                                  <div className="flex items-start justify-between gap-3">
-                                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                <div
+                                  key={sq.id}
+                                  className="py-4 first:pt-1 last:pb-1 space-y-2.5 min-w-0"
+                                >
+                                  {/* Prompt Row: Label + Wrapping Text + Marks */}
+                                  <div className="flex items-start justify-between gap-2 sm:gap-3 min-w-0">
+                                    <div className="flex items-start gap-2 sm:gap-2.5 min-w-0 flex-1">
                                       <span className="font-serif font-bold text-slate-900 text-sm sm:text-[15px] shrink-0 mt-0.5">
                                         {sq.label}
                                       </span>
-                                      <div className="text-sm sm:text-[15px] text-slate-800 leading-relaxed min-w-0 flex-1">
+                                      <div className="text-sm sm:text-[15px] text-slate-800 leading-relaxed min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
                                         <MathText text={sq.prompt} />
                                       </div>
                                     </div>
                                     {sq.marks !== null && sq.marks !== undefined && (
-                                      <span className="shrink-0 font-mono text-xs font-bold text-slate-700">
+                                      <span className="shrink-0 font-mono text-xs font-bold text-slate-700 pt-0.5">
                                         [{sq.marks}]
                                       </span>
                                     )}
                                   </div>
 
-                                  {sq.code && (
-                                    <pre className="ml-6 sm:ml-8 p-3 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] overflow-x-auto leading-relaxed">
-                                      <code>{sq.code}</code>
-                                    </pre>
-                                  )}
+                                  {/* Body: Full-width on phones, indented cleanly on sm+ */}
+                                  <div className="sm:ml-8 space-y-2.5 min-w-0 max-w-full">
+                                    {sq.code && (
+                                      <pre className="w-full max-w-full p-3 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] overflow-x-auto leading-relaxed">
+                                        <code className="block whitespace-pre">{sq.code}</code>
+                                      </pre>
+                                    )}
 
-                                  {sq.table && (
-                                    <div className="ml-6 sm:ml-8 overflow-x-auto rounded-lg border border-slate-200 max-w-lg">
-                                      <table className="min-w-full divide-y divide-slate-200 text-xs">
-                                        <thead className="bg-slate-100 text-slate-900">
-                                          <tr>
-                                            {(sq.table.headers || []).map((h, hi) => (
-                                              <th key={hi} className="px-3 py-1.5 text-left font-bold">
-                                                <MathText text={h} />
-                                              </th>
-                                            ))}
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                          {(sq.table.rows || []).map((row, ri) => (
-                                            <tr key={ri}>
-                                              {row.map((cell, ci) => (
-                                                <td key={ci} className="px-3 py-1.5 text-slate-800">
-                                                  <MathText text={cell} />
-                                                </td>
+                                    {sq.table && (
+                                      <div className="w-full max-w-lg overflow-x-auto rounded-lg border border-slate-200">
+                                        <table className="min-w-full divide-y divide-slate-200 text-xs">
+                                          <thead className="bg-slate-100 text-slate-900">
+                                            <tr>
+                                              {(sq.table.headers || []).map((h, hi) => (
+                                                <th
+                                                  key={hi}
+                                                  className="px-3 py-1.5 text-left font-bold break-words [overflow-wrap:anywhere]"
+                                                >
+                                                  <MathText text={h} />
+                                                </th>
                                               ))}
                                             </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  )}
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100">
+                                            {(sq.table.rows || []).map((row, ri) => (
+                                              <tr key={ri}>
+                                                {row.map((cell, ci) => (
+                                                  <td
+                                                    key={ci}
+                                                    className="px-3 py-1.5 text-slate-800 break-words [overflow-wrap:anywhere]"
+                                                  >
+                                                    <MathText text={cell} />
+                                                  </td>
+                                                ))}
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    )}
 
-                                  {sq.diagram && (
-                                    <div
-                                      className="ml-6 sm:ml-8"
-                                      data-paper-diagram={`${activePaper.id}:${sq.id}`}
-                                    >
-                                      <DiagramBlock diagram={sq.diagram} />
-                                    </div>
-                                  )}
-                                  {sq.kmap && (
-                                    <div className="ml-6 sm:ml-8">
-                                      <KMapBlock kmap={sq.kmap} />
-                                    </div>
-                                  )}
-
-                                  {Array.isArray(sq.options) && sq.options.length > 0 && (
-                                    <div className="ml-6 sm:ml-8 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                                      {sq.options.map((opt, oi) => {
-                                        const isCorrectOpt =
-                                          sqRevealed && sq.correctOptionIndex === oi;
-                                        return (
-                                          <div
-                                            key={oi}
-                                            className={`px-3 py-2 rounded-lg border text-xs sm:text-sm flex items-start gap-2 transition-colors ${
-                                              isCorrectOpt
-                                                ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold'
-                                                : 'bg-slate-50/70 border-slate-200 text-slate-800'
-                                            }`}
-                                          >
-                                            <span className="font-mono font-bold text-slate-500 shrink-0">
-                                              ({String.fromCharCode(97 + oi)})
-                                            </span>
-                                            <span className="whitespace-pre-line">
-                                              <MathText text={opt} />
-                                            </span>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-
-                                  {sq.solution && (
-                                    <div className="ml-6 sm:ml-8 pt-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleSolution(sqKey)}
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors print:hidden ${
-                                          sqRevealed
-                                            ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                                            : 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
-                                        }`}
+                                    {sq.diagram && (
+                                      <div
+                                        className="min-w-0 max-w-full overflow-x-auto"
+                                        data-paper-diagram={`${activePaper.id}:${sq.id}`}
                                       >
-                                        {sqRevealed ? (
-                                          <>
-                                            <EyeOff className="h-3.5 w-3.5" /> Hide Solution
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Eye className="h-3.5 w-3.5" /> Show Solution
-                                          </>
-                                        )}
-                                      </button>
+                                        <DiagramBlock diagram={sq.diagram} />
+                                      </div>
+                                    )}
+                                    {sq.kmap && (
+                                      <div className="min-w-0 max-w-full overflow-x-auto">
+                                        <KMapBlock kmap={sq.kmap} />
+                                      </div>
+                                    )}
 
-                                      {sqRevealed && renderSolutionPanel(sq.solution, sqKey)}
-                                    </div>
-                                  )}
+                                    {Array.isArray(sq.options) && sq.options.length > 0 && (
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 min-w-0">
+                                        {sq.options.map((opt, oi) => {
+                                          const isCorrectOpt =
+                                            sqRevealed && sq.correctOptionIndex === oi;
+                                          return (
+                                            <div
+                                              key={oi}
+                                              className={`px-3 py-2 rounded-lg border text-xs sm:text-sm flex items-start gap-2 min-w-0 transition-colors ${
+                                                isCorrectOpt
+                                                  ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold'
+                                                  : 'bg-slate-50/70 border-slate-200 text-slate-800'
+                                              }`}
+                                            >
+                                              <span className="font-mono font-bold text-slate-500 shrink-0">
+                                                ({String.fromCharCode(97 + oi)})
+                                              </span>
+                                              <span className="whitespace-pre-line min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                                                <MathText text={opt} />
+                                              </span>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+
+                                    {sq.solution && (
+                                      <div className="pt-1 min-w-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleSolution(sqKey)}
+                                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border transition-colors print:hidden ${
+                                            sqRevealed
+                                              ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                              : 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
+                                          }`}
+                                        >
+                                          {sqRevealed ? (
+                                            <>
+                                              <EyeOff className="h-3.5 w-3.5" /> Hide Solution
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Eye className="h-3.5 w-3.5" /> Show Solution
+                                            </>
+                                          )}
+                                        </button>
+
+                                        {sqRevealed && renderSolutionPanel(sq.solution, sqKey)}
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })}
@@ -820,7 +866,7 @@ const PortalPyqPapers = ({
 
                         {/* Whole-Question Show / Hide Solution Button */}
                         {!hasSub && q.solution && (
-                          <div className="pt-2">
+                          <div className="pt-2 min-w-0">
                             <button
                               type="button"
                               onClick={() => toggleSolution(qSolKey)}

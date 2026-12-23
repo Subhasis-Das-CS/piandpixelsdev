@@ -80,7 +80,7 @@ const renderInlineTokens = (str, keyPrefix = 'in') => {
       nodes.push(
         <code
           key={`${keyPrefix}-c-${partIdx++}`}
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[0.88em] font-semibold text-slate-900"
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[0.88em] font-semibold text-slate-900 break-words [overflow-wrap:anywhere]"
         >
           {token.slice(1, -1)}
         </code>
@@ -90,7 +90,7 @@ const renderInlineTokens = (str, keyPrefix = 'in') => {
       nodes.push(
         <span
           key={`${keyPrefix}-m-${partIdx++}`}
-          className="inline-block align-baseline mx-0.5"
+          className="mx-0.5"
           dangerouslySetInnerHTML={{ __html: renderKatex(expr, false) }}
         />
       );
@@ -133,7 +133,7 @@ const MathText = ({ text, className = '' }) => {
   const segments = raw.split(blockRegex);
 
   return (
-    <span className={`whitespace-pre-line ${className}`}>
+    <span className={`whitespace-pre-line break-words [overflow-wrap:anywhere] ${className}`}>
       {segments.map((seg, idx) => {
         if (!seg) return null;
 
@@ -144,7 +144,7 @@ const MathText = ({ text, className = '' }) => {
           return (
             <code
               key={`blk-${idx}`}
-              className="block my-2 p-3 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] whitespace-pre overflow-x-auto leading-relaxed"
+              className="block w-full max-w-full my-2 p-3 rounded-xl bg-slate-950 text-blue-100 font-mono text-xs sm:text-[13px] whitespace-pre overflow-x-auto leading-relaxed"
             >
               {codeBody}
             </code>
@@ -157,7 +157,7 @@ const MathText = ({ text, className = '' }) => {
           return (
             <span
               key={`blk-${idx}`}
-              className="block my-2 text-center overflow-x-auto"
+              className="block w-full max-w-full my-2 text-center overflow-x-auto overflow-y-hidden"
               dangerouslySetInnerHTML={{ __html: renderKatex(expr, true) }}
             />
           );
